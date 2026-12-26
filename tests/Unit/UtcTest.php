@@ -7,6 +7,7 @@ namespace Test\TinyBlocks\BuildingBlocks\Unit;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidUtc;
 use TinyBlocks\BuildingBlocks\Utc;
+use TinyBlocks\Time\Instant;
 
 final class UtcTest extends TestCase
 {
@@ -58,6 +59,30 @@ final class UtcTest extends TestCase
         self::assertTrue($utc->equals(other: Utc::fromIso8601(value: $utc->toIso8601())));
     }
 
+    public function testJsonSerializeWhenEncodedThenKeepsTheMicroseconds(): void
+    {
+        /** @Given a moment in UTC */
+        $utc = Utc::fromIso8601(value: '2026-02-17T10:30:00.123456+00:00');
+
+        /** @When encoding it as JSON */
+        $json = json_encode($utc);
+
+        /** @Then it is written as its ISO 8601 text, with the microseconds */
+        self::assertSame('"2026-02-17T10:30:00.123456+00:00"', $json);
+    }
+
+    public function testFromInstantWhenInstantHasMicrosecondsThenKeepsThem(): void
+    {
+        /** @Given an instant with a sub-second part, written with another offset */
+        $instant = Instant::fromString(value: '2026-02-17T07:30:00.106011-03:00');
+
+        /** @When creating a moment from it */
+        $utc = Utc::fromInstant(instant: $instant);
+
+        /** @Then the moment keeps the microseconds */
+        self::assertSame('2026-02-17T10:30:00.106011+00:00', $utc->toIso8601());
+    }
+
     public function testFromIso8601WhenValueIsNotValidThenThrowsInvalidUtc(): void
     {
         /** @Then an exception indicating an invalid instant should be thrown */
@@ -78,6 +103,18 @@ final class UtcTest extends TestCase
 
         /** @Then it is exposed in UTC with the microseconds kept */
         self::assertSame('2026-02-17T10:30:00.123456+00:00', $iso);
+    }
+
+    public function testToInstantWhenUtcHasMicrosecondsThenReturnsTheSameMoment(): void
+    {
+        /** @Given an instant with a sub-second part */
+        $instant = Instant::fromString(value: '2026-02-17T10:30:00.106011+00:00');
+
+        /** @When converting it to UTC and back */
+        $converted = Utc::fromInstant(instant: $instant)->toInstant();
+
+        /** @Then it denotes the same moment */
+        self::assertTrue($instant->equals(other: $converted));
     }
 
     public function testEqualsWhenSameSecondButDifferentMicrosecondsThenReturnsFalse(): void

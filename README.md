@@ -34,6 +34,7 @@
         - [Defining an upcaster](#defining-an-upcaster)
         - [Chaining upcasters](#chaining-upcasters)
         - [Default values for new fields](#default-values-for-new-fields)
+    + [JSON](#json)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
@@ -391,8 +392,9 @@ drained instance.
 
 #### Emitting events from the aggregate
 
-* `pushEvent()`: protected method on `EventualAggregateRootBehavior`. Increments the aggregate version and appends a
-  fully-built `EventRecord` to the recorded buffer.
+* `pushEvent()`: protected method on `EventualAggregateRootBehavior`. Appends a fully-built `EventRecord` with the next
+  aggregate version to the recorded buffer, then advances the aggregate version. An event that cannot be recorded, such
+  as one with an invalid `eventType()`, leaves the version unchanged.
 
   ```php
   <?php
@@ -458,15 +460,17 @@ drained instance.
 
 * `reconstituteStrict()`: the recommended static factory for repositories that rehydrate an
   `EventualAggregateRoot` from a full persisted row. It delegates to `reconstitutePartial()` (honoring any override),
-  then verifies by reflection that hydration left no declared property uninitialized, throwing
-  `IncompleteAggregateState` when a required property is still unset. Properties that carry a default value, and untyped
-  properties, are always initialized by PHP, so they are never flagged.
+  then verifies by reflection that hydration left no declared property uninitialized, the private properties of parent
+  classes included, throwing `IncompleteAggregateState` when a required property is still unset. Properties that carry a
+  default value, and untyped properties, are always initialized by PHP, so they are never flagged.
 
 * `reconstitutePartial()`: the hydration step on its own, without the completeness check. The default implementation
   provided by `EventualAggregateRootBehavior` instantiates the aggregate without invoking its constructor, assigns the
   identity to the property declared by `identityProperty()`, hydrates the remaining state by reflection from the
   `$aggregateState` map (entries with keys absent from the aggregate are silently ignored), and assigns the aggregate
-  version so subsequent events advance from the correct value. It throws
+  version so subsequent events advance from the correct value. The private properties of parent classes are hydrated as
+  well. When a parent class declares a private property with the same name as one of the aggregate, the plain name goes
+  to the aggregate, and the property of the parent takes the key `Fully\Qualified\ParentClass::name`. It throws
   `MissingIdentityProperty` when the aggregate has no property named by `identityProperty()`. The buffer of recorded
   events starts empty, so events emitted after reconstitution are drained with `pullEvents()` exactly as for a freshly
   created aggregate.
@@ -584,6 +588,24 @@ Every envelope carries `$id`, `$event`, `$revision`, `$eventType`, `$occurredAt`
   ```php
   Utc::fromIso8601(value: '2026-02-17T07:30:00.123456-03:00')->toIso8601(); # 2026-02-17T10:30:00.123456+00:00
   Utc::fromIso8601(value: '2026-02-17T10:30:00+00:00')->toIso8601();        # 2026-02-17T10:30:00.000000+00:00
+  ```
+
+  `Utc::fromInstant()` and `toInstant()` convert from and to an `Instant` of `tiny-blocks/time` and keep the
+  microseconds. Prefer them to `Instant::toIso8601()`, which writes seconds by default.
+
+  ```php
+  <?php
+
+  declare(strict_types=1);
+
+  use TinyBlocks\BuildingBlocks\Utc;
+  use TinyBlocks\Time\Instant;
+
+  $instant = Instant::fromString(value: '2026-02-17T10:30:00.106011+00:00');
+  $utc = Utc::fromInstant(instant: $instant);
+
+  $utc->toIso8601(); # 2026-02-17T10:30:00.106011+00:00
+  $utc->toInstant(); # The same moment, as an Instant
   ```
 
   **Upgrading from 6.x.** Up to 6.x, `Utc` cut every value to the second, so `toIso8601()` returned no fractional part
@@ -785,6 +807,10 @@ idempotent. The revision and event type are derived from the integration event, 
 
   Like `pushEvent()`, `when()` stamps the record with the event's `occurredAt()`, falling back to `Utc::now()`.
 
+  The aggregate version advances only after the handler accepts the event. An event whose handler throws is not recorded
+  and leaves no gap in the versions. Inside the handler, `aggregateVersion()` is still the version before the event, the
+  same as when the event is replayed.
+
 * `eventHandlers()`: explicit registration. Returns a map of `class-string<DomainEvent>` to callable, keyed by the
   event's class. When the map is non-empty, the trait dispatches through it instead of using the implicit
   `when<EventType>` convention, and an event whose class is not in the map throws `NoEventHandlerRegistered`. Use this
@@ -837,7 +863,18 @@ idempotent. The revision and event type are derived from the integration event, 
 #### Replaying an event stream
 
 * `reconstitute()`: replays an ordered stream of `EventRecord` instances, optionally starting from a snapshot to skip
-  earlier events. When a snapshot is provided, its aggregate version is authoritative.
+  earlier events. When a snapshot is provided, its aggregate version is authoritative, and the stream carries only the
+  events recorded after it.
+
+  The input is checked, so a wrong query does not turn into a wrong state:
+
+  | Input                                                    | Outcome                    |
+  |----------------------------------------------------------|----------------------------|
+  | A record whose version is not after the current one      | `EventStreamOutOfOrder`    |
+  | A snapshot taken from an aggregate with another identity | `SnapshotIdentityMismatch` |
+  | A gap between two versions                               | Accepted                   |
+
+  The first case covers a repeated record, records out of order, and records that the snapshot already includes.
 
   ```php
   $cart = Cart::reconstitute(records: $records, identity: new CartId(value: 'cart-1'));
@@ -864,7 +901,14 @@ replaying the entire history.
 #### Capturing aggregate state
 
 Aggregates control what fields enter the snapshot by overriding `snapshotState()`. The default captures every declared
-property except `recordedEvents` and `aggregateVersion` (which are tracked separately on the envelope).
+property except `recordedEvents` and `aggregateVersion` (which are tracked separately on the envelope). The private
+properties of every class of the hierarchy are captured, so an aggregate may extend a base class that uses the trait.
+Properties that were never initialized are left out.
+
+When a private property shares its name with a property of another class of the hierarchy, the class that uses the trait
+keeps the plain name, and the other one is keyed as `Fully\Qualified\Class::name`.
+
+Override `snapshotState()` when the aggregate holds something that is not state, such as a logger:
 
   ```php
   <?php
@@ -912,6 +956,15 @@ property except `recordedEvents` and `aggregateVersion` (which are tracked separ
   $snapshot->aggregateVersion();
   ```
 
+* `belongsTo()`: tells whether the snapshot was taken from the aggregate with the given identity. `reconstitute()` asks
+  it before it applies a snapshot. Restore a snapshot with the value of `identityValue()`, not with another
+  representation of it, such as the raw bytes or the uppercase text of a UUID. The values are compared by their text, so
+  a number that the store returns as text still matches.
+
+  ```php
+  $snapshot->belongsTo(identity: new CartId(value: 'cart-1'));
+  ```
+
 #### Persisting snapshots
 
 * `Snapshotter`: port for snapshot persistence. The `SnapshotterBehavior` trait captures the snapshot and delegates
@@ -943,7 +996,10 @@ property except `recordedEvents` and `aggregateVersion` (which are tracked separ
 
 * `SnapshotCondition`: strategy for deciding whether a snapshot should be taken at a given point.
 * `SnapshotEvery::events(count: N)`: ready-made condition that triggers every `N` events (skipping version `0`). A
-  count below `1` throws `InvalidSnapshotCount`.
+  count below `1` throws `InvalidSnapshotCount`. Ask it once per unit of work, before `pullEvents()`: it holds when the
+  pending events reached or crossed a multiple of `N`, however many they are. After the buffer is drained, it can only
+  tell whether the version is an exact multiple of `N`, and a multiple crossed by a command that recorded several events
+  is missed.
 * `SnapshotNever::create()`: condition that never triggers, useful in tests and when snapshotting is explicitly
   disabled.
 
@@ -959,6 +1015,22 @@ property except `recordedEvents` and `aggregateVersion` (which are tracked separ
   $never = SnapshotNever::create();
   ```
 
+  ```php
+  <?php
+
+  declare(strict_types=1);
+
+  use TinyBlocks\BuildingBlocks\Snapshot\SnapshotEvery;
+
+  # Decide while the events are still in the buffer, then drain it.
+  $shouldSnapshot = SnapshotEvery::events(count: 100)->shouldSnapshot(aggregate: $cart);
+  $records = $cart->pullEvents();
+
+  if ($shouldSnapshot) {
+      $snapshotter->take(aggregate: $cart);
+  }
+  ```
+
   Custom conditions implement the interface directly:
 
   ```php
@@ -967,14 +1039,18 @@ property except `recordedEvents` and `aggregateVersion` (which are tracked separ
   declare(strict_types=1);
 
   use TinyBlocks\BuildingBlocks\Aggregate\EventSourcingRoot;
+  use TinyBlocks\BuildingBlocks\Event\EventRecord;
   use TinyBlocks\BuildingBlocks\Snapshot\SnapshotCondition;
 
-  final class WhenStatusChanges implements SnapshotCondition
+  final class WhenProductIsAdded implements SnapshotCondition
   {
       public function shouldSnapshot(EventSourcingRoot $aggregate): bool
       {
-          # Domain-specific logic goes here.
-          return $aggregate->aggregateVersion()->value % 50 === 0;
+          $added = $aggregate->peekEvents()->findBy(
+              predicates: static fn(EventRecord $record): bool => $record->event instanceof ProductAdded
+          );
+
+          return !is_null($added);
       }
   }
   ```
@@ -1058,6 +1134,47 @@ Upcasters migrate serialized events across schema changes without touching the e
   $defaults = DefaultValues::get();
   ```
 
+### JSON
+
+The values of this library work with `json_encode`, in the same form `tiny-blocks/mapper` writes.
+
+| Type                                           | JSON                                                      |
+|------------------------------------------------|-----------------------------------------------------------|
+| `Utc`                                          | ISO 8601 text with microseconds                           |
+| `Uuid`                                         | Canonical text                                            |
+| `EventType`                                    | Text                                                      |
+| `Revision`, `ModelVersion`, `AggregateVersion` | Integer                                                   |
+| `EventRecords`                                 | List of envelopes, each one an object with its properties |
+
+An identity belongs to the application, so it opts in. Implement `JsonSerializable` and add `JsonIdentityBehavior`,
+which writes a single identity as its value and a compound one as an object, whatever the visibility of the properties.
+Without it, `json_encode` writes only the public properties of the identity.
+
+  ```php
+  <?php
+
+  declare(strict_types=1);
+
+  use TinyBlocks\BuildingBlocks\Entity\JsonIdentityBehavior;
+  use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
+  use TinyBlocks\BuildingBlocks\Entity\SingleIdentityBehavior;
+  use TinyBlocks\BuildingBlocks\Uuid;
+
+  final readonly class InvoiceId implements SingleIdentity, JsonSerializable
+  {
+      use SingleIdentityBehavior;
+      use JsonIdentityBehavior;
+
+      public function __construct(private Uuid $value)
+      {
+      }
+  }
+
+  $invoiceId = new InvoiceId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+
+  json_encode(['invoiceId' => $invoiceId]); # {"invoiceId":"0190b9a4-7a2c-7000-8000-000000000001"}
+  ```
+
 ## FAQ
 
 ### 01. Why is `DomainEvent` close to a marker interface?
@@ -1111,7 +1228,9 @@ reserved for internal use during command handling.
 Serialization is an infrastructure concern. Putting encoding methods on domain value objects mixes that concern into the
 domain layer, which contradicts the library's persistence-agnostic stance. Adapters such as
 `tiny-blocks/outbox` provide dedicated serializer ports. The domain layer exposes `EventRecord`, `Snapshot`, and the
-value objects as pure data, downstream adapters decide how to map them onto bytes.
+value objects as pure data, downstream adapters decide how to map them onto bytes. The [JSON](#json) form of the values
+only keeps `json_encode` from writing an empty object or the internals of a value. It does not define a wire format for
+the envelope.
 
 > Alistair Cockburn, *Hexagonal Architecture* (alistair.cockburn.us, 2005).
 

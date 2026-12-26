@@ -26,7 +26,13 @@ trait AggregateRootBehavior
     protected static function createBlank(Identity $identity): static
     {
         $aggregate = AggregateReflection::instantiate(class: static::class);
-        AggregateReflection::assignProperty(value: $identity, target: $aggregate, property: $aggregate->identityName());
+        $identityName = $aggregate->identityName();
+        AggregateReflection::assignProperty(
+            class: property_exists($aggregate, $identityName) ? static::class : self::class,
+            value: $identity,
+            target: $aggregate,
+            property: $identityName
+        );
         $aggregate->recordedEvents = EventRecords::createFromEmpty();
 
         return $aggregate;
@@ -68,17 +74,13 @@ trait AggregateRootBehavior
             event: $event,
             aggregateId: $this->identity(),
             aggregateType: $this->aggregateType(),
-            aggregateVersion: $this->aggregateVersion()
+            aggregateVersion: $this->aggregateVersion()->next()
         );
     }
 
     private function appendRecordedEvent(EventRecord $record): void
     {
         $this->recordedEvents = ($this->recordedEvents ?? EventRecords::createFromEmpty())->add(elements: $record);
-    }
-
-    private function nextAggregateVersion(): void
-    {
-        $this->aggregateVersion = $this->aggregateVersion()->next();
+        $this->aggregateVersion = $record->aggregateVersion;
     }
 }

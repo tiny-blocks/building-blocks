@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks\Aggregate;
 
+use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidModelVersion;
 use TinyBlocks\BuildingBlocks\Ordinal;
 use TinyBlocks\BuildingBlocks\OrdinalBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
-final readonly class ModelVersion implements ValueObject, Ordinal
+final readonly class ModelVersion implements ValueObject, Ordinal, JsonSerializable
 {
     use ValueObjectBehavior;
     use OrdinalBehavior;
@@ -45,6 +46,16 @@ final readonly class ModelVersion implements ValueObject, Ordinal
     }
 
     public function value(): int
+    {
+        return $this->value;
+    }
+
+    /**
+     * Returns the ModelVersion as its JSON representation, the form <code>tiny-blocks/mapper</code> writes.
+     *
+     * @return int The integer that backs the schema version.
+     */
+    public function jsonSerialize(): int
     {
         return $this->value;
     }

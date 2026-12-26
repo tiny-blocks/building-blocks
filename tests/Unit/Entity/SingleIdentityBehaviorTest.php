@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Entity;
 
 use PHPUnit\Framework\TestCase;
+use Test\TinyBlocks\BuildingBlocks\Models\CouponCode;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
+use Test\TinyBlocks\BuildingBlocks\Models\VoucherCode;
 
 final class SingleIdentityBehaviorTest extends TestCase
 {
@@ -49,5 +51,41 @@ final class SingleIdentityBehaviorTest extends TestCase
 
         /** @Then they are not equal */
         self::assertFalse($areEqual);
+    }
+
+    public function testEqualsWhenParentDeclaresPrivateFieldThenComparesIt(): void
+    {
+        /** @Given an identity whose private field is declared in a parent class */
+        $voucherCode = new VoucherCode(value: 'V-1');
+
+        /** @When comparing it with another value */
+        $areEqual = $voucherCode->equals(other: new VoucherCode(value: 'V-2'));
+
+        /** @Then they are not equal */
+        self::assertFalse($areEqual);
+    }
+
+    public function testIdentityValueWhenParentDeclaresPrivateFieldThenReturnsIt(): void
+    {
+        /** @Given an identity whose private field is declared in a parent class */
+        $voucherCode = new VoucherCode(value: 'V-1');
+
+        /** @When retrieving the identity value */
+        $identityValue = $voucherCode->identityValue();
+
+        /** @Then the private field is returned */
+        self::assertSame('V-1', $identityValue);
+    }
+
+    public function testIdentityValueWhenSubclassDeclaresPrivateFieldThenReturnsIt(): void
+    {
+        /** @Given an identity whose private field is declared below the class that uses the trait */
+        $couponCode = new CouponCode(value: 'SUMMER');
+
+        /** @When retrieving the identity value */
+        $identityValue = $couponCode->identityValue();
+
+        /** @Then the private field is returned */
+        self::assertSame('SUMMER', $identityValue);
     }
 }

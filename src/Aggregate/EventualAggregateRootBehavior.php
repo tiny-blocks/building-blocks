@@ -7,6 +7,7 @@ namespace TinyBlocks\BuildingBlocks\Aggregate;
 use TinyBlocks\BuildingBlocks\Entity\Identity;
 use TinyBlocks\BuildingBlocks\Event\DomainEvent;
 use TinyBlocks\BuildingBlocks\Exceptions\IncompleteAggregateState;
+use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
 use TinyBlocks\BuildingBlocks\Internal\AggregateReflection;
 
 trait EventualAggregateRootBehavior
@@ -48,16 +49,16 @@ trait EventualAggregateRootBehavior
     /**
      * Records a domain event on the aggregate's internal buffer.
      *
-     * <p>Invoked by command methods of the aggregate after state has been mutated. Advances the
-     * aggregate version and appends a fully-built {@see EventRecord} to the recorded-events collection.
-     * Not part of the public surface: external callers must go through command methods that establish
-     * domain invariants.</p>
+     * <p>Invoked by command methods of the aggregate after state has been mutated. Appends a fully-built
+     * {@see EventRecord} carrying the next aggregate version to the recorded-events collection, then advances
+     * the aggregate version. An event that cannot be recorded leaves the version unchanged. Not part of the
+     * public surface: external callers must go through command methods that establish domain invariants.</p>
      *
      * @param DomainEvent $event The event to record.
+     * @throws InvalidEventType If the event's <code>eventType()</code> does not match the required pattern.
      */
     protected function pushEvent(DomainEvent $event): void
     {
-        $this->nextAggregateVersion();
         $this->appendRecordedEvent(record: $this->buildEventRecord(event: $event));
     }
 }

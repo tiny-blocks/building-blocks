@@ -6,6 +6,8 @@ namespace TinyBlocks\BuildingBlocks\Snapshot;
 
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Aggregate\EventSourcingRoot;
+use TinyBlocks\BuildingBlocks\Entity\Identity;
+use TinyBlocks\BuildingBlocks\Internal\PortableForm;
 use TinyBlocks\BuildingBlocks\Utc;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -64,6 +66,23 @@ final readonly class Snapshot implements ValueObject
             aggregateState: $aggregate->snapshotState(),
             aggregateVersion: $aggregate->aggregateVersion()
         );
+    }
+
+    /**
+     * Tells whether this snapshot was taken from the aggregate with the given identity.
+     *
+     * <p>Values are compared by their text, so an identifier that a store returns as <code>'42'</code> matches
+     * the integer <code>42</code>. A compound identity is compared field by field, in any order, nested values
+     * included. A field that is missing or null on one of the sides, or that is a single value on one side and a
+     * compound one on the other, proves nothing and is not compared.</p>
+     *
+     * @param Identity $identity The identity to compare against.
+     * @return bool True unless a field of the captured identity value differs from the given identity.
+     */
+    public function belongsTo(Identity $identity): bool
+    {
+        return !PortableForm::of(value: $this->aggregateId)
+            ->contradicts(other: PortableForm::of(value: $identity->identityValue()));
     }
 
     /**

@@ -193,6 +193,18 @@ final class RevisionTest extends TestCase
         self::assertFalse($areEqual);
     }
 
+    public function testJsonSerializeWhenEncodedThenWritesTheNumber(): void
+    {
+        /** @Given a revision */
+        $revision = Revision::of(value: 2);
+
+        /** @When encoding it as JSON */
+        $json = json_encode($revision);
+
+        /** @Then it is written as its number */
+        self::assertSame('2', $json);
+    }
+
     public function testInvalidRevisionMessageMentionsTheMinimumAllowed(): void
     {
         /** @Then the message mentions the minimum allowed value */

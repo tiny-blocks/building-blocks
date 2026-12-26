@@ -87,6 +87,18 @@ final class EventTypeTest extends TestCase
         EventType::fromString(value: $invalidValue);
     }
 
+    public function testJsonSerializeWhenEncodedThenWritesTheIdentifier(): void
+    {
+        /** @Given an event type */
+        $eventType = EventType::fromString(value: 'OrderPlaced');
+
+        /** @When encoding it as JSON */
+        $json = json_encode($eventType);
+
+        /** @Then it is written as its identifier */
+        self::assertSame('"OrderPlaced"', $json);
+    }
+
     public function testFromDomainEventUsesTheDeclaredEventTypeIdentifier(): void
     {
         /** @Given a domain event instance */
@@ -141,7 +153,9 @@ final class EventTypeTest extends TestCase
             'contains spaces'     => ['Order Placed'],
             'empty string'        => [''],
             'contains underscore' => ['Order_Placed'],
-            'single character'    => ['O']
+            'single character'    => ['O'],
+            'trailing newline'    => ["OrderPlaced\n"],
+            'contained in a line' => ['the OrderPlaced']
         ];
     }
 }

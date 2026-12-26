@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks;
 
+use JsonSerializable;
 use Ramsey\Uuid\Exception\InvalidArgumentException;
 use Ramsey\Uuid\Uuid as RamseyUuid;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidUuid;
@@ -13,7 +14,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 /**
  * A universally unique identifier, compared by its canonical value.
  */
-final readonly class Uuid implements ValueObject
+final readonly class Uuid implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
 
@@ -75,6 +76,16 @@ final readonly class Uuid implements ValueObject
      * @return string The canonical string representation.
      */
     public function toString(): string
+    {
+        return $this->value;
+    }
+
+    /**
+     * Returns the Uuid as its JSON representation, the form <code>tiny-blocks/mapper</code> writes.
+     *
+     * @return string The canonical string representation.
+     */
+    public function jsonSerialize(): string
     {
         return $this->value;
     }
