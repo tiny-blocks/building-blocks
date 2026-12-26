@@ -5,8 +5,11 @@
     "type": "library",
     "keywords": [
         "ddd",
+        "php",
+        "entity",
         "snapshot",
         "upcaster",
+        "open-source",
         "tiny-blocks",
         "value-object",
         "domain-events",
