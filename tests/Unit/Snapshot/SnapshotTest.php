@@ -4,13 +4,25 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Snapshot;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Test\TinyBlocks\BuildingBlocks\Models\AppointmentId;
+use Test\TinyBlocks\BuildingBlocks\Models\AppointmentSlot;
 use Test\TinyBlocks\BuildingBlocks\Models\Cart;
 use Test\TinyBlocks\BuildingBlocks\Models\CartId;
 use Test\TinyBlocks\BuildingBlocks\Models\CartWithLogger;
+use Test\TinyBlocks\BuildingBlocks\Models\CouponCode;
+use Test\TinyBlocks\BuildingBlocks\Models\Subscription;
+use Test\TinyBlocks\BuildingBlocks\Models\VersionedMembershipId;
+use Test\TinyBlocks\BuildingBlocks\Models\VisitId;
+use Test\TinyBlocks\BuildingBlocks\Models\Wallet;
+use Test\TinyBlocks\BuildingBlocks\Models\WalletId;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
+use TinyBlocks\BuildingBlocks\Entity\Identity;
+use TinyBlocks\BuildingBlocks\Event\Revision;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 use TinyBlocks\BuildingBlocks\Utc;
+use TinyBlocks\BuildingBlocks\Uuid;
 
 final class SnapshotTest extends TestCase
 {
@@ -140,6 +152,25 @@ final class SnapshotTest extends TestCase
         self::assertArrayNotHasKey('aggregateVersion', $state);
     }
 
+    #[DataProvider('identityValuesOfTheAggregate')]
+    public function testBelongsToWhenNoFieldDiffersThenReturnsTrue(mixed $aggregateId, Identity $identity): void
+    {
+        /** @Given a snapshot restored with a captured identity value */
+        $snapshot = Snapshot::restore(
+            aggregateType: 'Membership',
+            createdAt: Utc::now(),
+            aggregateId: $aggregateId,
+            aggregateState: [],
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @When asking whether it belongs to the identity */
+        $belongs = $snapshot->belongsTo(identity: $identity);
+
+        /** @Then it does */
+        self::assertTrue($belongs);
+    }
+
     public function testFromAggregateStateOmitsRecordedEventsBuffer(): void
     {
         /** @Given a blank cart */
@@ -188,6 +219,25 @@ final class SnapshotTest extends TestCase
         self::assertArrayNotHasKey('logBuffer', $cart->snapshotState());
     }
 
+    #[DataProvider('identityValuesOfAnotherAggregate')]
+    public function testBelongsToWhenOneFieldDiffersThenReturnsFalse(mixed $aggregateId, Identity $identity): void
+    {
+        /** @Given a snapshot restored with a captured identity value */
+        $snapshot = Snapshot::restore(
+            aggregateType: 'Membership',
+            createdAt: Utc::now(),
+            aggregateId: $aggregateId,
+            aggregateState: [],
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @When asking whether it belongs to the identity */
+        $belongs = $snapshot->belongsTo(identity: $identity);
+
+        /** @Then it does not */
+        self::assertFalse($belongs);
+    }
+
     public function testEqualsReturnsTrueForIdenticallyBuiltSnapshots(): void
     {
         /** @Given an aggregate version at its first value */
@@ -221,6 +271,72 @@ final class SnapshotTest extends TestCase
         self::assertTrue($areEqual);
     }
 
+    public function testFromAggregateWhenParentHidesPublicPropertyThenKeysItByItsClass(): void
+    {
+        /** @Given a subscription whose public currency repeats a private name of the parent class */
+        $subscription = Subscription::blank(identity: new CartId(value: 'sub-1'));
+
+        /** @And the key of its own currency */
+        $ownCurrency = sprintf('%s::currency', Subscription::class);
+
+        /** @When taking a snapshot */
+        $snapshot = Snapshot::fromAggregate(aggregate: $subscription);
+
+        /** @Then both currencies are captured, and the computed kind is not */
+        self::assertEquals(
+            ['id' => $subscription->identity(), 'seats' => 2, 'currency' => 'EUR', $ownCurrency => 'USD'],
+            $snapshot->aggregateState()
+        );
+    }
+
+    public function testFromAggregateWhenHierarchyHasPrivateStateThenCapturesEveryClass(): void
+    {
+        /** @Given an identity for a wallet whose private state is spread over three classes */
+        $walletId = new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+
+        /** @And the wallet */
+        $wallet = Wallet::blank(identity: $walletId);
+
+        /** @And one deposit */
+        $wallet->deposit(amount: 50);
+
+        /** @And the key of the label that the concrete class repeats */
+        $personalLabel = sprintf('%s::label', Wallet::class);
+
+        /** @When taking a snapshot */
+        $snapshot = Snapshot::fromAggregate(aggregate: $wallet);
+
+        /** @Then every initialized property is captured, and a repeated name is keyed by its class */
+        self::assertSame(
+            [
+                'id'               => $walletId,
+                'label'            => 'shared',
+                'balance'          => 50,
+                $personalLabel     => 'personal',
+                'versionInHandler' => 0,
+                'movements'        => 1
+            ],
+            $snapshot->aggregateState()
+        );
+    }
+
+    public function testFromAggregateWhenPrivatePropertyIsInitializedLaterThenCapturesIt(): void
+    {
+        /** @Given a wallet */
+        $wallet = Wallet::blank(
+            identity: new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'))
+        );
+
+        /** @And a nickname given to it */
+        $wallet->rename(nickname: 'travel');
+
+        /** @When taking a snapshot */
+        $snapshot = Snapshot::fromAggregate(aggregate: $wallet);
+
+        /** @Then the nickname is captured */
+        self::assertSame($wallet->nickname(), $snapshot->aggregateState()['nickname']);
+    }
+
     public function testFromAggregateWithOverriddenSnapshotStateExcludesInfrastructureProperty(): void
     {
         /** @Given a blank cart with a logger */
@@ -231,5 +347,54 @@ final class SnapshotTest extends TestCase
 
         /** @Then the snapshot does not carry the log buffer in the aggregate state */
         self::assertArrayNotHasKey('logBuffer', Snapshot::fromAggregate(aggregate: $cart)->aggregateState());
+    }
+
+    public static function identityValuesOfTheAggregate(): array
+    {
+        return [
+            'same text'                        => ['SUMMER', new CouponCode(value: 'SUMMER')],
+            'null'                             => [null, new CouponCode(value: 'SUMMER')],
+            'the identity itself'              => [new CouponCode(value: 'SUMMER'), new CouponCode(value: 'SUMMER')],
+            'fields in another order'          => [
+                ['aggregateVersion' => 3, 'tenantId' => 'acme'],
+                new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 3)
+            ],
+            'number returned as text'          => [
+                ['tenantId' => 'acme', 'aggregateVersion' => '3'],
+                new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 3)
+            ],
+            'missing field'                    => [
+                ['tenantId' => 'acme'],
+                new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 3)
+            ],
+            'same nested compound'             => [
+                ['number' => 1, 'appointmentId' => ['tenantId' => 'acme', 'appointmentId' => 'a-1']],
+                new VisitId(number: 1, appointmentId: new AppointmentId(tenantId: 'acme', appointmentId: 'a-1'))
+            ],
+            'nested field written as an array' => [
+                ['revision' => ['value' => 2], 'tenantId' => 'acme', 'practitionerId' => 1],
+                new AppointmentSlot(revision: Revision::of(value: 2), tenantId: 'acme', practitionerId: 1)
+            ]
+        ];
+    }
+
+    public static function identityValuesOfAnotherAggregate(): array
+    {
+        return [
+            'another text'            => ['WINTER', new CouponCode(value: 'SUMMER')],
+            'numeric look-alike'      => ['1e3', new CouponCode(value: '1000')],
+            'second field differs'    => [
+                ['tenantId' => 'acme', 'aggregateVersion' => 4],
+                new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 3)
+            ],
+            'value object differs'    => [
+                ['revision' => 3, 'tenantId' => 'acme', 'practitionerId' => 1],
+                new AppointmentSlot(revision: Revision::of(value: 2), tenantId: 'acme', practitionerId: 1)
+            ],
+            'nested compound differs' => [
+                ['number' => 1, 'appointmentId' => ['tenantId' => 'globex', 'appointmentId' => 'a-1']],
+                new VisitId(number: 1, appointmentId: new AppointmentId(tenantId: 'acme', appointmentId: 'a-1'))
+            ]
+        ];
     }
 }

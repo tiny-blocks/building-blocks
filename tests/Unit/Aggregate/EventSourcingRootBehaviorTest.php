@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Aggregate;
 
+use DomainException;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\BuildingBlocks\Models\Cart;
@@ -14,8 +15,15 @@ use Test\TinyBlocks\BuildingBlocks\Models\Order;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderPlaced;
 use Test\TinyBlocks\BuildingBlocks\Models\ProductAdded;
+use Test\TinyBlocks\BuildingBlocks\Models\Wallet;
+use Test\TinyBlocks\BuildingBlocks\Models\WalletId;
+use TinyBlocks\BuildingBlocks\Event\EventRecord;
+use TinyBlocks\BuildingBlocks\Exceptions\EventStreamOutOfOrder;
+use TinyBlocks\BuildingBlocks\Exceptions\SnapshotIdentityMismatch;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 use TinyBlocks\BuildingBlocks\Utc;
+use TinyBlocks\BuildingBlocks\Uuid;
+use TinyBlocks\Collection\Order as SortOrder;
 
 final class EventSourcingRootBehaviorTest extends TestCase
 {
@@ -153,6 +161,26 @@ final class EventSourcingRootBehaviorTest extends TestCase
         self::assertInstanceOf(ProductAdded::class, $record->event);
         self::assertSame($cartId, $record->aggregateId);
         self::assertSame('prod-abc', $record->event->productId);
+    }
+
+    public function testReconstituteWhenStreamHasGapThenAcceptsIt(): void
+    {
+        /** @Given a cart identity */
+        $cartId = new CartId(value: 'cart-gap');
+
+        /** @And its stream without the second event */
+        $records = Cart::withProducts(count: 3, cartId: $cartId)->peekEvents()->filter(
+            predicates: static fn($record): bool => $record->aggregateVersion->value !== 2
+        );
+
+        /** @When reconstituting from that stream */
+        $cart = Cart::reconstitute(records: $records, identity: $cartId);
+
+        /** @Then the remaining events are applied */
+        self::assertSame(['prod-1', 'prod-3'], $cart->productIds());
+
+        /** @And the aggregate version is the one of the last event */
+        self::assertSame(3, $cart->aggregateVersion()->value);
     }
 
     public function testReconstitutedAggregateHasNoRecordedEvents(): void
@@ -339,6 +367,23 @@ final class EventSourcingRootBehaviorTest extends TestCase
         self::assertSame(1, $reconstituted->aggregateVersion()->value);
     }
 
+    public function testDomainOperationWhenHandlerReadsVersionThenSeesThePreviousOne(): void
+    {
+        /** @Given a wallet */
+        $wallet = Wallet::blank(
+            identity: new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'))
+        );
+
+        /** @And a first deposit */
+        $wallet->deposit(amount: 10);
+
+        /** @When depositing again */
+        $wallet->deposit(amount: 20);
+
+        /** @Then the handler saw the version of the first event */
+        self::assertSame(1, $wallet->versionInHandler());
+    }
+
     public function testReconstitutePreservesEventOrderForDistinctivelyOrderedStream(): void
     {
         /** @Given a cart identity */
@@ -361,6 +406,116 @@ final class EventSourcingRootBehaviorTest extends TestCase
 
         /** @Then the replayed state preserves the exact insertion order */
         self::assertSame(['zebra', 'apple', 'mango'], $reconstituted->productIds());
+    }
+
+    public function testReconstituteWhenRecordRepeatsThenThrowsEventStreamOutOfOrder(): void
+    {
+        /** @Given a cart identity */
+        $cartId = new CartId(value: 'cart-repeated');
+
+        /** @And its stream with one event */
+        $records = Cart::withProducts(count: 1, cartId: $cartId)->peekEvents();
+
+        /** @Then an exception naming both versions is thrown */
+        $this->expectException(EventStreamOutOfOrder::class);
+        $this->expectExceptionMessage(
+            sprintf(
+                'Event stream of aggregate <%s> is out of order: version <1> does not come after version <1>.',
+                Cart::class
+            )
+        );
+
+        /** @When reconstituting from a stream that carries the event twice */
+        Cart::reconstitute(records: $records->merge(other: $records), identity: $cartId);
+    }
+
+    public function testReconstituteWhenStreamIsReversedThenThrowsEventStreamOutOfOrder(): void
+    {
+        /** @Given a cart identity */
+        $cartId = new CartId(value: 'cart-reversed');
+
+        /** @And its two records, the latest first */
+        $records = Cart::withProducts(count: 2, cartId: $cartId)->peekEvents()->sort(
+            order: SortOrder::DESCENDING_KEY
+        );
+
+        /** @Then an exception indicating the wrong order is thrown */
+        $this->expectException(EventStreamOutOfOrder::class);
+        $this->expectExceptionMessage('version <1> does not come after version <2>.');
+
+        /** @When reconstituting from that stream */
+        Cart::reconstitute(records: $records, identity: $cartId);
+    }
+
+    public function testWhenHandlerRefusesEventThenVersionAdvancesOnlyForAcceptedEvents(): void
+    {
+        /** @Given a wallet */
+        $wallet = Wallet::blank(
+            identity: new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'))
+        );
+
+        /** @And a deposit that is accepted */
+        $wallet->deposit(amount: 10);
+
+        try {
+            /** @And a deposit that the handler refuses */
+            $wallet->deposit(amount: 5000);
+        } catch (DomainException) {
+            /** @When depositing again */
+            $wallet->deposit(amount: 20);
+        }
+
+        /** @Then the recorded versions have no gap */
+        self::assertSame(
+            [1, 2],
+            $wallet->peekEvents()
+                ->map(transformations: static fn(EventRecord $record): int => $record->aggregateVersion->value)
+                ->toArray()
+        );
+
+        /** @And the aggregate version is the one of the last accepted event */
+        self::assertSame(2, $wallet->aggregateVersion()->value);
+    }
+
+    public function testReconstituteFromSnapshotWhenSubclassHasPrivateStateThenRestoresIt(): void
+    {
+        /** @Given a wallet identity */
+        $walletId = new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+
+        /** @And a wallet whose balance is private to the concrete class */
+        $wallet = Wallet::blank(identity: $walletId);
+
+        /** @And one deposit */
+        $wallet->deposit(amount: 50);
+
+        /** @When reconstituting from its snapshot */
+        $restored = Wallet::reconstitute(
+            records: [],
+            identity: $walletId,
+            snapshot: Snapshot::fromAggregate(aggregate: $wallet)
+        );
+
+        /** @Then the balance is restored */
+        self::assertSame(50, $restored->balance());
+    }
+
+    public function testReconstituteWhenSnapshotCoversRecordThenThrowsEventStreamOutOfOrder(): void
+    {
+        /** @Given a cart identity */
+        $cartId = new CartId(value: 'cart-covered');
+
+        /** @And a cart with two products */
+        $cart = Cart::withProducts(count: 2, cartId: $cartId);
+
+        /** @And a snapshot that already covers both events */
+        $snapshot = Snapshot::fromAggregate(aggregate: $cart);
+
+        /** @Then an exception indicating the wrong order is thrown */
+        $this->expectException(EventStreamOutOfOrder::class);
+        $this->expectExceptionMessage('version <1> does not come after version <2>.');
+
+        /** @When reconstituting from the snapshot and the full stream */
+        Cart::reconstitute(records: $cart->peekEvents(), identity: $cartId, snapshot: $snapshot);
     }
 
     public function testReconstituteCombinedWithSnapshotAndLaterEventsAdvancesAggregateVersion(): void
@@ -407,5 +562,20 @@ final class EventSourcingRootBehaviorTest extends TestCase
 
         /** @Then the recorded event carries the given instant */
         self::assertSame($addedAt, $cart->peekEvents()->first()->occurredAt);
+    }
+
+    public function testReconstituteWhenSnapshotIsFromAnotherIdentityThenThrowsSnapshotIdentityMismatch(): void
+    {
+        /** @Given a snapshot of a cart */
+        $snapshot = Snapshot::fromAggregate(aggregate: Cart::blank(identity: new CartId(value: 'cart-a')));
+
+        /** @Then an exception indicating another identity is thrown */
+        $this->expectException(SnapshotIdentityMismatch::class);
+        $this->expectExceptionMessage(
+            sprintf('The snapshot given to aggregate <%s> was taken from another identity.', Cart::class)
+        );
+
+        /** @When reconstituting another cart from it */
+        Cart::reconstitute(records: [], identity: new CartId(value: 'cart-b'), snapshot: $snapshot);
     }
 }

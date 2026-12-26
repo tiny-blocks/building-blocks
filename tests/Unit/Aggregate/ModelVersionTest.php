@@ -171,6 +171,18 @@ final class ModelVersionTest extends TestCase
         self::assertFalse($isBefore);
     }
 
+    public function testJsonSerializeWhenEncodedThenWritesTheNumber(): void
+    {
+        /** @Given a model version */
+        $version = ModelVersion::of(value: 7);
+
+        /** @When encoding it as JSON */
+        $json = json_encode($version);
+
+        /** @Then it is written as its number */
+        self::assertSame('7', $json);
+    }
+
     public function testInvalidModelVersionMessageMentionsTheMinimumAllowed(): void
     {
         /** @Then the message mentions the minimum allowed value */

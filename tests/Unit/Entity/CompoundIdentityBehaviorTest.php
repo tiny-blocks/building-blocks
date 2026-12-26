@@ -7,6 +7,7 @@ namespace Test\TinyBlocks\BuildingBlocks\Unit\Entity;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentId;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentSlot;
+use Test\TinyBlocks\BuildingBlocks\Models\VersionedMembershipId;
 use TinyBlocks\BuildingBlocks\Event\Revision;
 
 final class CompoundIdentityBehaviorTest extends TestCase
@@ -129,6 +130,18 @@ final class CompoundIdentityBehaviorTest extends TestCase
             ['revision' => $revision, 'tenantId' => 'tenant-1', 'practitionerId' => 42],
             $identityValue
         );
+    }
+
+    public function testIdentityValueWhenSubclassDeclaresPrivateFieldThenIncludesIt(): void
+    {
+        /** @Given an identity with a private field declared below the class that uses the trait */
+        $membershipId = new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 3);
+
+        /** @When retrieving the identity value */
+        $identityValue = $membershipId->identityValue();
+
+        /** @Then every field takes part in it */
+        self::assertSame(['tenantId' => 'acme', 'aggregateVersion' => 3], $identityValue);
     }
 
     public function testEqualsReturnsTrueForCompoundIdentitiesWithIdenticalMixedFields(): void

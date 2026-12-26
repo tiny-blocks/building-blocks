@@ -37,8 +37,8 @@ interface EventualAggregateRoot extends AggregateRoot
      *
      * <p>Strict variant of {@see reconstitutePartial()}. It delegates to <code>reconstitutePartial</code>,
      * honoring any override, then checks by reflection that hydration left no declared property
-     * uninitialized. Properties that carry a default value, and untyped properties, are always initialized
-     * by PHP and so are never flagged.</p>
+     * uninitialized, including the private properties of parent classes. Properties that carry a default value,
+     * and untyped properties, are always initialized by PHP and so are never flagged.</p>
      *
      * @param Identity $identity The aggregate's identity.
      * @param array<string, mixed> $aggregateState Map of property name to value. Unknown keys are ignored.
@@ -60,7 +60,12 @@ interface EventualAggregateRoot extends AggregateRoot
      * external storage (a relational row, a document, an in-memory cache) and need an instance ready to
      * emit further events from the correct aggregate version. The default implementation provided by
      * {@see EventualAggregateRootBehavior} hydrates state properties by reflection from the
-     * <code>$aggregateState</code> map.</p>
+     * <code>$aggregateState</code> map, including the private properties of parent classes.</p>
+     *
+     * <p>When a private property has the same name in more than one class, the plain name goes to the class being
+     * reconstituted, and the property of a parent class is reached with the key
+     * <code>Fully\Qualified\Class::name</code>. The completeness check of {@see reconstituteStrict()} names it the
+     * same way.</p>
      *
      * <p>Aggregates may override this factory to customize the hydration. The override keeps the declared
      * parameter names, because {@see reconstituteStrict()} calls it with named arguments

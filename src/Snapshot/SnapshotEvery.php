@@ -19,6 +19,11 @@ final readonly class SnapshotEvery implements SnapshotCondition
     /**
      * Creates a SnapshotEvery condition that triggers every N events.
      *
+     * <p>Ask it once per unit of work, before <code>pullEvents()</code>. It holds when the events still in the
+     * buffer reached or crossed a multiple of N, whatever their number. Once the buffer is drained, it can only
+     * tell whether the current version is an exact multiple of N, so a multiple crossed by a command that
+     * recorded several events is missed.</p>
+     *
      * @param int $count The number of events between snapshots. Must be at least 1.
      * @return SnapshotEvery The created condition.
      * @throws InvalidSnapshotCount If the count is less than 1.
@@ -30,8 +35,13 @@ final readonly class SnapshotEvery implements SnapshotCondition
 
     public function shouldSnapshot(EventSourcingRoot $aggregate): bool
     {
-        $value = $aggregate->aggregateVersion()->value;
+        $current = $aggregate->aggregateVersion()->value;
+        $pending = $aggregate->peekEvents()->count();
 
-        return $value > 0 && ($value % $this->count) === 0;
+        if ($pending === 0) {
+            return $current > 0 && ($current % $this->count) === 0;
+        }
+
+        return intdiv($current, $this->count) > intdiv(($current - $pending), $this->count);
     }
 }

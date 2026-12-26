@@ -9,8 +9,10 @@ use TinyBlocks\BuildingBlocks\Event\DomainEvent;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
 use TinyBlocks\BuildingBlocks\Event\EventRecords;
 use TinyBlocks\BuildingBlocks\Exceptions\EventHandlerMethodNotFound;
+use TinyBlocks\BuildingBlocks\Exceptions\EventStreamOutOfOrder;
 use TinyBlocks\BuildingBlocks\Exceptions\MissingIdentityProperty;
 use TinyBlocks\BuildingBlocks\Exceptions\NoEventHandlerRegistered;
+use TinyBlocks\BuildingBlocks\Exceptions\SnapshotIdentityMismatch;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 
 /**
@@ -45,14 +47,19 @@ interface EventSourcingRoot extends AggregateRoot
      * Reconstitutes an aggregate by replaying an ordered stream of event records.
      *
      * <p>When a snapshot is provided, the aggregate state is first restored from it and the snapshot's
-     * aggregate version is taken as authoritative. Only events recorded after the snapshot need to be
-     * replayed.</p>
+     * aggregate version is taken as authoritative. Only events recorded after the snapshot are replayed, so the
+     * stream must not carry the events the snapshot already covers.</p>
+     *
+     * <p>Every record must have a version after the current one. A repeated record, a record out of order, or one
+     * already covered by the snapshot is refused. Gaps between versions are accepted.</p>
      *
      * @param iterable<EventRecord> $records The event stream to replay, ordered by aggregate version.
      * @param Identity $identity The identity of the aggregate.
      * @param Snapshot|null $snapshot Optional snapshot to restore from before replay.
      * @return static The reconstituted aggregate.
+     * @throws EventStreamOutOfOrder If the version of a record does not come after the current one.
      * @throws MissingIdentityProperty If the property referenced by <code>identityProperty()</code> does not exist.
+     * @throws SnapshotIdentityMismatch If the snapshot was taken from an aggregate with another identity.
      * @throws NoEventHandlerRegistered If handlers are registered and a replayed event's class has none.
      * @throws EventHandlerMethodNotFound If no handlers are registered and the aggregate has no method named
      *                                    <code>when</code> followed by a replayed event's <code>eventType()</code>.
@@ -109,8 +116,13 @@ interface EventSourcingRoot extends AggregateRoot
      *
      * <p>The default implementation provided by {@see EventSourcingRootBehavior} returns all object
      * properties except <code>recordedEvents</code> (transient buffer) and <code>aggregateVersion</code>
-     * (already a first-class field on the snapshot). Override to exclude infrastructure properties
-     * (loggers, caches, etc.) or to include only a curated subset of state.</p>
+     * (already a first-class field on the snapshot). The private properties of every class of the hierarchy are
+     * part of it, and properties that were never initialized are not. Override to exclude infrastructure
+     * properties (loggers, caches, etc.) or to include only a curated subset of state.</p>
+     *
+     * <p>When a private property shares its name with a property of another class of the hierarchy, the class that
+     * uses the trait keeps the plain name, and the other one is keyed as
+     * <code>Fully\Qualified\Class::name</code>.</p>
      *
      * @return array<string, mixed> Keyed by property name.
      */

@@ -22,9 +22,16 @@ final class AggregateReflection
     {
         foreach ($state as $property => $value) {
             if (property_exists($target, $property)) {
-                AggregateReflection::assignProperty(value: $value, target: $target, property: $property);
+                AggregateReflection::assignProperty(
+                    class: $target::class,
+                    value: $value,
+                    target: $target,
+                    property: $property
+                );
             }
         }
+
+        HiddenProperties::from(target: $target, viewer: $target::class)->hydrate(state: $state);
     }
 
     /**
@@ -39,9 +46,12 @@ final class AggregateReflection
         return new ReflectionClass(objectOrClass: $class)->newInstanceWithoutConstructor();
     }
 
-    public static function assignProperty(mixed $value, object $target, string $property): void
+    /**
+     * @param class-string $class
+     */
+    public static function assignProperty(string $class, mixed $value, object $target, string $property): void
     {
-        new ReflectionProperty(class: $target, property: $property)->setValue($target, $value);
+        new ReflectionProperty(class: $class, property: $property)->setValue($target, $value);
     }
 
     /**
@@ -59,6 +69,6 @@ final class AggregateReflection
             }
         }
 
-        return $missing;
+        return [...$missing, ...HiddenProperties::from(target: $target, viewer: $target::class)->uninitializedKeys()];
     }
 }

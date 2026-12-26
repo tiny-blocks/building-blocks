@@ -20,7 +20,7 @@ trait EntityBehavior
     {
         $name = $this->identityProperty();
 
-        if (!property_exists($this, $name)) {
+        if (!property_exists($this, $name) && !property_exists(self::class, $name)) {
             throw new MissingIdentityProperty(className: static::class, propertyName: $name);
         }
 

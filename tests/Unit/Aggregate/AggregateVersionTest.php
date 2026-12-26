@@ -217,6 +217,18 @@ final class AggregateVersionTest extends TestCase
         self::assertSame(5, $aggregateVersion->value);
     }
 
+    public function testJsonSerializeWhenEncodedThenWritesTheNumber(): void
+    {
+        /** @Given an aggregate version */
+        $version = AggregateVersion::of(value: 7);
+
+        /** @When encoding it as JSON */
+        $json = json_encode($version);
+
+        /** @Then it is written as its number */
+        self::assertSame('7', $json);
+    }
+
     public function testInvalidAggregateVersionMessageMentionsTheMinimumAllowed(): void
     {
         /** @Then the message mentions the minimum allowed value */

@@ -96,6 +96,18 @@ final class UuidTest extends TestCase
         Uuid::fromV7(value: self::VERSION_4_IDENTIFIER);
     }
 
+    public function testJsonSerializeWhenEncodedThenWritesTheCanonicalText(): void
+    {
+        /** @Given an identifier */
+        $uuid = Uuid::from(value: self::IDENTIFIER);
+
+        /** @When encoding it as JSON */
+        $json = json_encode($uuid);
+
+        /** @Then it is written as its canonical text */
+        self::assertSame(json_encode(self::IDENTIFIER), $json);
+    }
+
     public function testFromV7WhenValueIsVersion7ThenExposesCanonicalStringRepresentation(): void
     {
         /** @Given a canonical version 7 UUID string */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks;
 
+use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidUtc;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Instant;
@@ -18,7 +19,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * time are equal regardless of how they were created, and so that the ISO 8601 representation
  * round-trips without losing the sub-second part.</p>
  */
-final readonly class Utc implements ValueObject
+final readonly class Utc implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
 
@@ -33,7 +34,21 @@ final readonly class Utc implements ValueObject
      */
     public static function now(): Utc
     {
-        return new Utc(iso: Instant::now()->toIso8601(precision: Precision::Microseconds));
+        return Utc::fromInstant(instant: Instant::now());
+    }
+
+    /**
+     * Creates a UTC from an Instant of <code>tiny-blocks/time</code>.
+     *
+     * <p>The microseconds are kept. Going through <code>Instant::toIso8601()</code> drops them, because its
+     * default precision is the second.</p>
+     *
+     * @param Instant $instant The instant to convert.
+     * @return Utc The same moment in UTC, with microsecond precision.
+     */
+    public static function fromInstant(Instant $instant): Utc
+    {
+        return new Utc(iso: $instant->toIso8601(precision: Precision::Microseconds));
     }
 
     /**
@@ -47,10 +62,20 @@ final readonly class Utc implements ValueObject
     public static function fromIso8601(string $value): Utc
     {
         try {
-            return new Utc(iso: Instant::fromString(value: $value)->toIso8601(precision: Precision::Microseconds));
+            return Utc::fromInstant(instant: Instant::fromString(value: $value));
         } catch (InvalidInstant) {
             throw new InvalidUtc(value: $value);
         }
+    }
+
+    /**
+     * Returns the UTC as an Instant of <code>tiny-blocks/time</code>.
+     *
+     * @return Instant The same moment, with its microseconds.
+     */
+    public function toInstant(): Instant
+    {
+        return Instant::fromString(value: $this->iso);
     }
 
     /**
@@ -59,6 +84,16 @@ final readonly class Utc implements ValueObject
      * @return string The ISO 8601 representation in UTC (e.g. 2026-02-17T10:30:00.123456+00:00).
      */
     public function toIso8601(): string
+    {
+        return $this->iso;
+    }
+
+    /**
+     * Returns the UTC as its JSON representation, the form <code>tiny-blocks/mapper</code> writes.
+     *
+     * @return string The ISO 8601 representation in UTC, with microsecond precision.
+     */
+    public function jsonSerialize(): string
     {
         return $this->iso;
     }

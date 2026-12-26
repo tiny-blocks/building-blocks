@@ -7,15 +7,20 @@ namespace Test\TinyBlocks\BuildingBlocks\Unit\Aggregate;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Test\TinyBlocks\BuildingBlocks\Models\BaseMembership;
 use Test\TinyBlocks\BuildingBlocks\Models\GuestReservation;
+use Test\TinyBlocks\BuildingBlocks\Models\Membership;
 use Test\TinyBlocks\BuildingBlocks\Models\Order;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderPlaced;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderShipped;
 use Test\TinyBlocks\BuildingBlocks\Models\Reservation;
 use Test\TinyBlocks\BuildingBlocks\Models\ReservationId;
+use Test\TinyBlocks\BuildingBlocks\Models\TrialMembership;
+use Test\TinyBlocks\BuildingBlocks\Models\VersionedMembershipId;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Exceptions\IncompleteAggregateState;
+use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
 use TinyBlocks\BuildingBlocks\Utc;
 
 final class EventualAggregateRootBehaviorTest extends TestCase
@@ -263,6 +268,61 @@ final class EventualAggregateRootBehaviorTest extends TestCase
         self::assertTrue($order->identity()->equals(other: $orderId));
     }
 
+    public function testPushEventWhenEventTypeIsInvalidThenVersionDoesNotAdvance(): void
+    {
+        /** @Given a membership */
+        $membership = Membership::join(
+            id: new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 1),
+            note: 'first year',
+            plan: 'gold'
+        );
+
+        try {
+            /** @And a change whose event cannot be recorded */
+            $membership->change(kind: 'not a type');
+        } catch (InvalidEventType) {
+            /** @When recording a valid change */
+            $membership->change(kind: 'PlanChanged');
+        }
+
+        /** @Then it takes the first version */
+        self::assertSame(1, $membership->peekEvents()->first()->aggregateVersion->value);
+
+        /** @And the aggregate is at that version */
+        self::assertSame(1, $membership->aggregateVersion()->value);
+    }
+
+    public function testReconstituteStrictWhenParentHasPrivateStateThenHydratesIt(): void
+    {
+        /** @Given the key of the note that the parent class also declares */
+        $sharedNote = sprintf('%s::note', BaseMembership::class);
+
+        /** @And a membership identity, private to the parent class */
+        $membershipId = new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 1);
+
+        /** @When reconstituting strictly with the state of both classes */
+        $membership = Membership::reconstituteStrict(
+            identity: $membershipId,
+            aggregateState: ['plan' => 'gold', 'note' => 'own', $sharedNote => 'shared', 'aggregateVersion' => 9],
+            aggregateVersion: AggregateVersion::of(value: 4)
+        );
+
+        /** @Then the private property of the parent class is hydrated */
+        self::assertSame('gold', $membership->plan());
+
+        /** @And the repeated name goes to the concrete class */
+        self::assertSame('own', $membership->note());
+
+        /** @And the qualified name goes to the parent class */
+        self::assertSame('shared', $membership->sharedNote());
+
+        /** @And the identity is restored */
+        self::assertSame($membershipId, $membership->identity());
+
+        /** @And the version comes from its own argument */
+        self::assertSame(4, $membership->aggregateVersion()->value);
+    }
+
     public function testReconstituteStrictWhenUnknownKeyProvidedThenStillSucceeds(): void
     {
         /** @Given an identity for an aggregate reconstituted with an unknown state key */
@@ -277,6 +337,25 @@ final class EventualAggregateRootBehaviorTest extends TestCase
 
         /** @Then the unknown key is ignored and reconstitution succeeds */
         self::assertTrue($reservation->identity()->equals(other: $reservationId));
+    }
+
+    public function testReconstituteStrictWhenParentStateIsMissingThenNamesItIncomplete(): void
+    {
+        /** @Given a membership identity */
+        $membershipId = new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 1);
+
+        try {
+            /** @When reconstituting strictly without the state of the parent class */
+            Membership::reconstituteStrict(
+                identity: $membershipId,
+                aggregateState: ['note' => 'own'],
+                aggregateVersion: AggregateVersion::first()
+            );
+            self::fail('IncompleteAggregateState was expected.');
+        } catch (IncompleteAggregateState $exception) {
+            /** @Then the exception names the private properties of the parent class */
+            self::assertSame([sprintf('%s::note', BaseMembership::class), 'plan'], $exception->propertyNames);
+        }
     }
 
     public function testReconstituteStrictWhenRequiredPropertyOmittedThenNamesItIncomplete(): void
@@ -298,6 +377,22 @@ final class EventualAggregateRootBehaviorTest extends TestCase
             /** @And the message identifies that property */
             self::assertStringContainsString('status', $exception->getMessage());
         }
+    }
+
+    public function testReconstituteStrictWhenOverrideSkipsInheritedBufferThenStillSucceeds(): void
+    {
+        /** @Given a membership identity */
+        $membershipId = new VersionedMembershipId(tenantId: 'acme', aggregateVersion: 1);
+
+        /** @When reconstituting through an override that cannot reach the buffer of the parent class */
+        $membership = TrialMembership::reconstituteStrict(
+            identity: $membershipId,
+            aggregateState: [],
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the aggregate is returned with no recorded events */
+        self::assertTrue($membership->peekEvents()->isEmpty());
     }
 
     public function testPushEventWhenEventCarriesOccurrenceInstantThenRecordCarriesThatInstant(): void

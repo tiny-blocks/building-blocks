@@ -58,6 +58,9 @@ final class SnapshotConditionTest extends TestCase
         /** @And a third product advancing the sequence to three */
         $cart->addProduct(productId: 'prod-3');
 
+        /** @And its events already drained */
+        $cart->pullEvents();
+
         /** @When asking the condition whether to snapshot */
         $shouldSnapshot = SnapshotEvery::events(count: 2)->shouldSnapshot(aggregate: $cart);
 

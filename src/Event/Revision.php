@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks\Event;
 
+use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidRevision;
 use TinyBlocks\BuildingBlocks\Ordinal;
 use TinyBlocks\BuildingBlocks\OrdinalBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
-final readonly class Revision implements ValueObject, Ordinal
+final readonly class Revision implements ValueObject, Ordinal, JsonSerializable
 {
     use ValueObjectBehavior;
     use OrdinalBehavior;
@@ -45,6 +46,16 @@ final readonly class Revision implements ValueObject, Ordinal
     }
 
     public function value(): int
+    {
+        return $this->value;
+    }
+
+    /**
+     * Returns the Revision as its JSON representation, the form <code>tiny-blocks/mapper</code> writes.
+     *
+     * @return int The integer that backs the revision number.
+     */
+    public function jsonSerialize(): int
     {
         return $this->value;
     }
