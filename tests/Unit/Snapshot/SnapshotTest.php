@@ -6,13 +6,23 @@ namespace Test\TinyBlocks\BuildingBlocks\Unit\Snapshot;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Ramsey\Uuid\Uuid as RamseyUuid;
+use ReflectionClass;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentId;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentSlot;
+use Test\TinyBlocks\BuildingBlocks\Models\Campaign;
 use Test\TinyBlocks\BuildingBlocks\Models\Cart;
 use Test\TinyBlocks\BuildingBlocks\Models\CartId;
 use Test\TinyBlocks\BuildingBlocks\Models\CartWithLogger;
 use Test\TinyBlocks\BuildingBlocks\Models\CouponCode;
+use Test\TinyBlocks\BuildingBlocks\Models\DepotParcelId;
+use Test\TinyBlocks\BuildingBlocks\Models\ParcelId;
+use Test\TinyBlocks\BuildingBlocks\Models\Playlist;
+use Test\TinyBlocks\BuildingBlocks\Models\PlaylistId;
+use Test\TinyBlocks\BuildingBlocks\Models\RenewedCampaign;
+use Test\TinyBlocks\BuildingBlocks\Models\SeasonalCampaign;
 use Test\TinyBlocks\BuildingBlocks\Models\Subscription;
+use Test\TinyBlocks\BuildingBlocks\Models\TicketId;
 use Test\TinyBlocks\BuildingBlocks\Models\VersionedMembershipId;
 use Test\TinyBlocks\BuildingBlocks\Models\VisitId;
 use Test\TinyBlocks\BuildingBlocks\Models\Wallet;
@@ -23,6 +33,10 @@ use TinyBlocks\BuildingBlocks\Event\Revision;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 use TinyBlocks\BuildingBlocks\Utc;
 use TinyBlocks\BuildingBlocks\Uuid;
+use TinyBlocks\Mapper\Configuration;
+use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Period;
 
 final class SnapshotTest extends TestCase
 {
@@ -31,11 +45,17 @@ final class SnapshotTest extends TestCase
         /** @Given a blank cart */
         $cart = Cart::blank(identity: new CartId(value: 'cart-3'));
 
+        /** @And the moment before the snapshot */
+        $before = Utc::now()->toIso8601();
+
         /** @When taking a snapshot */
         $snapshot = Snapshot::fromAggregate(aggregate: $cart);
 
-        /** @Then the createdAt timestamp is set */
-        self::assertInstanceOf(Utc::class, $snapshot->createdAt());
+        /** @Then the snapshot is not stamped before that moment */
+        self::assertGreaterThanOrEqual($before, $snapshot->createdAt()->toIso8601());
+
+        /** @And it is not stamped after the current one */
+        self::assertLessThanOrEqual(Utc::now()->toIso8601(), $snapshot->createdAt()->toIso8601());
     }
 
     public function testFromAggregateCapturesAggregateId(): void
@@ -271,6 +291,58 @@ final class SnapshotTest extends TestCase
         self::assertTrue($areEqual);
     }
 
+    public function testSnapshotStateWhenAggregateIsLazyThenInitializesIt(): void
+    {
+        /** @Given a playlist that is loaded only when one of its properties is read */
+        $playlist = new ReflectionClass(objectOrClass: Playlist::class)->newLazyGhost(
+            initializer: static function (Playlist $playlist): void {
+                $playlist->__construct(id: new PlaylistId(value: 'list-1'), title: 'morning run');
+            }
+        );
+
+        /** @When reading the state to keep */
+        $state = $playlist->snapshotState();
+
+        /** @Then the playlist was loaded */
+        self::assertSame('morning run', $state['title']);
+    }
+
+    public function testSnapshotStateWhenHookedPropertyHasNoValueThenLeavesItOut(): void
+    {
+        /** @Given a playlist without a title */
+        $playlist = Playlist::blank(identity: new PlaylistId(value: 'list-1'));
+
+        /** @When reading the state to keep */
+        $state = $playlist->snapshotState();
+
+        /** @Then the title is not part of it */
+        self::assertArrayNotHasKey('title', $state);
+    }
+
+    public function testSnapshotStateWhenPropertyHasGetHookThenKeepsTheStoredValue(): void
+    {
+        /** @Given a playlist whose title is displayed with an uppercase letter, and whose kind is computed */
+        $playlist = new Playlist(id: new PlaylistId(value: 'list-1'), title: 'morning run');
+
+        /** @When reading the state to keep */
+        $state = $playlist->snapshotState();
+
+        /** @Then it has the stored title and no computed property */
+        self::assertSame(['id' => $playlist->identity(), 'title' => 'morning run'], $state);
+    }
+
+    public function testSnapshotStateWhenParentAlsoUsesTheTraitThenLeavesOutItsBuffer(): void
+    {
+        /** @Given a campaign that uses the trait, like its parent class, which created its own buffer */
+        $campaign = new RenewedCampaign(id: new TicketId(value: 'campaign-1'));
+
+        /** @When reading the state to keep */
+        $state = $campaign->snapshotState();
+
+        /** @Then it has only the properties of the campaign */
+        self::assertSame(['id' => $campaign->identity(), 'name' => 'base'], $state);
+    }
+
     public function testFromAggregateWhenParentHidesPublicPropertyThenKeysItByItsClass(): void
     {
         /** @Given a subscription whose public currency repeats a private name of the parent class */
@@ -317,6 +389,66 @@ final class SnapshotTest extends TestCase
                 'movements'        => 1
             ],
             $snapshot->aggregateState()
+        );
+    }
+
+    public function testMappedSnapshotWhenMicrosecondsArePreservedThenItsStateKeepsThem(): void
+    {
+        /** @Given the period of a seminar, with microseconds */
+        $period = Period::from(
+            from: Instant::fromString(value: '2026-02-17T10:30:00.123456+00:00'),
+            to: Instant::fromString(value: '2026-02-17T11:30:00.654321+00:00')
+        );
+
+        /** @And the instant when it was announced */
+        $announcedAt = Instant::fromString(value: '2026-02-01T09:00:00.000007+00:00');
+
+        /** @And a snapshot whose state holds both */
+        $snapshot = Snapshot::restore(
+            aggregateType: 'Seminar',
+            createdAt: Utc::now(),
+            aggregateId: 'tic-1',
+            aggregateState: ['period' => $period, 'announcedAt' => $announcedAt],
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @When the mapper writes the snapshot with microseconds */
+        $written = Mapper::create()->toArray(
+            source: $snapshot,
+            configuration: Configuration::default()->preservingMicroseconds()
+        );
+
+        /** @Then the instant and both ends of the period have their fraction */
+        self::assertSame(
+            [
+                'period'      => [
+                    'from' => '2026-02-17T10:30:00.123456+00:00',
+                    'to'   => '2026-02-17T11:30:00.654321+00:00'
+                ],
+                'announcedAt' => '2026-02-01T09:00:00.000007+00:00'
+            ],
+            $written['aggregateState']
+        );
+    }
+
+    public function testSnapshotStateWhenPropertyIsRedeclaredTwiceThenKeysItByEachClass(): void
+    {
+        /** @Given a campaign whose name is private in the base class and redeclared by the two classes below it */
+        $campaign = SeasonalCampaign::blank(identity: new TicketId(value: 'campaign-1'));
+
+        /** @And the key of the first redeclaration */
+        $firstName = sprintf('%s::name', Campaign::class);
+
+        /** @And the key of the second one */
+        $secondName = sprintf('%s::name', SeasonalCampaign::class);
+
+        /** @When reading the state to keep */
+        $state = $campaign->snapshotState();
+
+        /** @Then the plain name belongs to the class that uses the trait */
+        self::assertSame(
+            ['name' => 'base', 'id' => $campaign->identity(), $secondName => 'summer', $firstName => 'summer'],
+            $state
         );
     }
 
@@ -374,6 +506,30 @@ final class SnapshotTest extends TestCase
             'nested field written as an array' => [
                 ['revision' => ['value' => 2], 'tenantId' => 'acme', 'practitionerId' => 1],
                 new AppointmentSlot(revision: Revision::of(value: 2), tenantId: 'acme', practitionerId: 1)
+            ],
+            'UUID in uppercase'                => [
+                '0190B9A4-7A2C-7000-8000-00000000000A',
+                new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'identity in uppercase'            => [
+                '0190b9a4-7a2c-7000-8000-00000000000a',
+                new CouponCode(value: '0190B9A4-7A2C-7000-8000-00000000000A')
+            ],
+            'foreign UUID as its bytes'        => [
+                (string)hex2bin('0190b9a47a2c7000800000000000000a'),
+                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'foreign UUID as text'             => [
+                '0190b9a4-7a2c-7000-8000-00000000000a',
+                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'foreign UUID without hyphens'     => [
+                '0190B9A47A2C7000800000000000000A',
+                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'foreign UUID written by fields'   => [
+                ['unwrapped' => null, 'uuid' => '0190b9a4-7a2c-7000-8000-00000000000a'],
+                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
             ]
         ];
     }
@@ -394,6 +550,30 @@ final class SnapshotTest extends TestCase
             'nested compound differs' => [
                 ['number' => 1, 'appointmentId' => ['tenantId' => 'globex', 'appointmentId' => 'a-1']],
                 new VisitId(number: 1, appointmentId: new AppointmentId(tenantId: 'acme', appointmentId: 'a-1'))
+            ],
+            'foreign fields differ'   => [
+                ['uuid' => '0190b9a4-7a2c-7000-8000-00000000000b', 'unwrapped' => null],
+                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'text and a UUID'         => [
+                'SUMMER',
+                new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'UUID and a text'         => ['0190b9a4-7a2c-7000-8000-00000000000a', new CouponCode(value: 'SUMMER')],
+            'foreign bytes differ'    => [
+                (string)hex2bin('0190b9a47a2c7000800000000000000b'),
+                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'foreign UUID differs'    => [
+                '0190b9a4-7a2c-7000-8000-00000000000b',
+                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'nested UUID differs'     => [
+                ['depot' => 'north', 'parcel' => '0190b9a4-7a2c-7000-8000-00000000000b'],
+                new DepotParcelId(
+                    depot: 'north',
+                    parcel: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a')
+                )
             ]
         ];
     }

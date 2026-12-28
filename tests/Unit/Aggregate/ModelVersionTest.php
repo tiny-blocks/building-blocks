@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\BuildingBlocks\Aggregate\ModelVersion;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidModelVersion;
+use TinyBlocks\Mapper\Mapper;
 
 final class ModelVersionTest extends TestCase
 {
@@ -200,5 +201,14 @@ final class ModelVersionTest extends TestCase
 
         /** @When constructing with a negative value */
         ModelVersion::of(value: -1);
+    }
+
+    public function testReadByMapperWhenValueIsBelowZeroThenThrowsInvalidModelVersion(): void
+    {
+        /** @Then an exception indicating an invalid value should be thrown */
+        $this->expectException(InvalidModelVersion::class);
+
+        /** @When the mapper reads it from a number below the lowest one */
+        Mapper::create()->toObject(type: ModelVersion::class, source: ['value' => -1]);
     }
 }

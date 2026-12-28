@@ -4,72 +4,54 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks\Internal;
 
-use Generator;
-use IteratorAggregate;
+use ReflectionProperty;
 
-/**
- * @implements IteratorAggregate<int, HiddenProperty>
- */
-final readonly class HiddenProperties implements IteratorAggregate
+final class HiddenProperties
 {
-    private function __construct(private object $target, private Viewer $viewer)
+    /** @var array<class-string, array<class-string, HiddenProperties>> */
+    private static array $known = [];
+
+    /**
+     * @param array<string, ReflectionProperty> $properties
+     */
+    private function __construct(public readonly array $properties)
     {
     }
 
     /**
+     * @param class-string $class
      * @param class-string $viewer
      */
-    public static function from(object $target, string $viewer): HiddenProperties
+    public static function of(string $class, string $viewer): HiddenProperties
     {
-        return new HiddenProperties(target: $target, viewer: Viewer::of(class: $viewer));
+        if (isset(self::$known[$class][$viewer])) {
+            return self::$known[$class][$viewer];
+        }
+
+        $properties = [];
+        $hierarchy = [$class, ...class_parents($class)];
+        $hiddenFrom = Viewer::of(class: $viewer);
+
+        foreach (array_diff($hierarchy, [$viewer]) as $name) {
+            $properties += HierarchyClass::of(name: $name, viewer: $hiddenFrom, hierarchy: $hierarchy)->hiddenState();
+        }
+
+        return self::$known[$class][$viewer] = new HiddenProperties(properties: $properties);
     }
 
     /**
-     * @return Generator<string, mixed>
+     * @return array<string, mixed>
      */
-    public function values(): Generator
+    public function valuesOf(object $target): array
     {
-        foreach ($this as $property) {
-            if ($property->isInitialized()) {
-                yield $property->key => $property->value();
+        $values = [];
+
+        foreach ($this->properties as $key => $property) {
+            if ($property->isInitialized($target)) {
+                $values[$key] = $property->getValue($target);
             }
         }
-    }
 
-    /**
-     * @param array<string, mixed> $state
-     */
-    public function hydrate(array $state): void
-    {
-        foreach ($this as $property) {
-            if (array_key_exists($property->key, $state)) {
-                $property->assign(value: $state[$property->key]);
-            }
-        }
-    }
-
-    /**
-     * @return Generator<int, HiddenProperty>
-     */
-    public function getIterator(): Generator
-    {
-        $hierarchy = [$this->target::class, ...class_parents($this->target)];
-
-        foreach (array_diff($hierarchy, [$this->viewer->class]) as $class) {
-            yield from HierarchyClass::of(name: $class, viewer: $this->viewer, hierarchy: $hierarchy)
-                ->hiddenStateOf(target: $this->target);
-        }
-    }
-
-    /**
-     * @return Generator<int, string>
-     */
-    public function uninitializedKeys(): Generator
-    {
-        foreach ($this as $property) {
-            if (!$property->isInitialized()) {
-                yield $property->key;
-            }
-        }
+        return $values;
     }
 }

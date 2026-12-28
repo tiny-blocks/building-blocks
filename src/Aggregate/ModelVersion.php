@@ -8,9 +8,14 @@ use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidModelVersion;
 use TinyBlocks\BuildingBlocks\Ordinal;
 use TinyBlocks\BuildingBlocks\OrdinalBehavior;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
+/**
+ * The version of the class of an aggregate, which tells the shape of a stored state.
+ */
+#[Factory(method: 'of')]
 final readonly class ModelVersion implements ValueObject, Ordinal, JsonSerializable
 {
     use ValueObjectBehavior;

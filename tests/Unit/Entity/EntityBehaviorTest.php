@@ -4,14 +4,24 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Entity;
 
+use Error;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentId;
 use Test\TinyBlocks\BuildingBlocks\Models\Cart;
 use Test\TinyBlocks\BuildingBlocks\Models\CartId;
+use Test\TinyBlocks\BuildingBlocks\Models\ConcertTicket;
 use Test\TinyBlocks\BuildingBlocks\Models\Order;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderWithMissingIdentityProperty;
+use Test\TinyBlocks\BuildingBlocks\Models\SeasonPass;
+use Test\TinyBlocks\BuildingBlocks\Models\TicketId;
+use TinyBlocks\BuildingBlocks\Entity\Entity;
+use TinyBlocks\BuildingBlocks\Entity\EntityBehavior;
+use TinyBlocks\BuildingBlocks\Entity\Identity;
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentityBehavior;
 use TinyBlocks\BuildingBlocks\Exceptions\MissingIdentityProperty;
+use TinyBlocks\Vo\ValueObject;
 
 final class EntityBehaviorTest extends TestCase
 {
@@ -109,6 +119,34 @@ final class EntityBehaviorTest extends TestCase
         self::assertFalse($hasEqualIdentity);
     }
 
+    public function testIdentityWhenNeverAssignedThenThrowsTheNativeError(): void
+    {
+        /** @Given a ticket created without an identity */
+        $ticket = new ConcertTicket();
+
+        /** @Then the native error about the initialization is thrown */
+        $this->expectException(Error::class);
+        $this->expectExceptionMessage('::$id must not be accessed before initialization');
+
+        /** @When retrieving the identity */
+        $ticket->identity();
+    }
+
+    public function testIdentityWhenPrivateToTheConcreteClassThenReturnsIt(): void
+    {
+        /** @Given a ticket identity */
+        $ticketId = new TicketId(value: 'ticket-1');
+
+        /** @And a ticket whose identity is private under an abstract base class */
+        $ticket = ConcertTicket::blank(identity: $ticketId);
+
+        /** @When retrieving the identity */
+        $identity = $ticket->identity();
+
+        /** @Then the same identity instance is returned */
+        self::assertSame($ticketId, $identity);
+    }
+
     public function testIdentityValueReturnsAssociativeArrayForCompoundIdentity(): void
     {
         /** @Given a compound identity */
@@ -136,6 +174,36 @@ final class EntityBehaviorTest extends TestCase
         self::assertTrue($haveSameIdentity);
     }
 
+    public function testIdentityEqualsWhenIdentityRenamesTheParameterThenComparesIt(): void
+    {
+        /** @Given an identity whose equals takes its argument under another name */
+        $seat = new class implements SingleIdentity {
+            use SingleIdentityBehavior;
+
+            public int $number = 7;
+
+            public function equals(ValueObject ...$seats): bool
+            {
+                return $seats === [$this];
+            }
+        };
+
+        /** @And an entity with that identity */
+        $entity = new readonly class ($seat) implements Entity {
+            use EntityBehavior;
+
+            public function __construct(private Identity $id)
+            {
+            }
+        };
+
+        /** @When comparing the identity */
+        $hasEqualIdentity = $entity->identityEquals(other: $seat);
+
+        /** @Then the comparison yields true */
+        self::assertTrue($hasEqualIdentity);
+    }
+
     public function testSameIdentityOfReturnsFalseForAggregatesWithDifferentIdentity(): void
     {
         /** @Given two orders with different identities */
@@ -149,5 +217,20 @@ final class EntityBehaviorTest extends TestCase
 
         /** @Then the comparison yields false */
         self::assertFalse($haveSameIdentity);
+    }
+
+    public function testIdentityWhenParentAlsoDeclaresItThenReturnsTheOneOfTheClassThatUsesTheTrait(): void
+    {
+        /** @Given an identity for the class that uses the trait */
+        $ticketId = new TicketId(value: 'ticket-1');
+
+        /** @And a pass whose subclass has another private identity */
+        $pass = new SeasonPass(id: new TicketId(value: 'season-1'), ticketId: $ticketId);
+
+        /** @When retrieving the identity */
+        $identity = $pass->identity();
+
+        /** @Then it is the one of the class that uses the trait */
+        self::assertSame($ticketId, $identity);
     }
 }

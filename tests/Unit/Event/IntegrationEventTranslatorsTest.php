@@ -119,4 +119,34 @@ final class IntegrationEventTranslatorsTest extends TestCase
         /** @Then null is returned because no translator handles the record */
         self::assertNull($result);
     }
+
+    public function testFindForWhenTranslatorRenamesTheParameterThenReturnsIt(): void
+    {
+        /** @Given a translator that names its parameters in another way */
+        $translator = new class implements IntegrationEventTranslator {
+            public function supports(EventRecord $envelope): bool
+            {
+                return $envelope->event instanceof OrderPlaced;
+            }
+
+            public function translate(EventRecord $envelope): IntegrationEvent
+            {
+                return new PaymentConfirmed(orderId: $envelope->aggregateType);
+            }
+        };
+
+        /** @And a record that it supports */
+        $record = EventRecord::from(
+            event: new OrderPlaced(item: 'book'),
+            aggregateId: new OrderId(value: 'ord-1'),
+            aggregateType: 'Order',
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @When looking up the translator for the record */
+        $found = IntegrationEventTranslators::createFrom(elements: [$translator])->findFor(record: $record);
+
+        /** @Then the translator is returned */
+        self::assertSame($translator, $found);
+    }
 }

@@ -51,7 +51,8 @@ interface EventSourcingRoot extends AggregateRoot
      * stream must not carry the events the snapshot already covers.</p>
      *
      * <p>Every record must have a version after the current one. A repeated record, a record out of order, or one
-     * already covered by the snapshot is refused. Gaps between versions are accepted.</p>
+     * already covered by the snapshot is refused. Gaps between versions are accepted. A record of another
+     * aggregate, or a snapshot of another aggregate type, is not detected.</p>
      *
      * @param iterable<EventRecord> $records The event stream to replay, ordered by aggregate version.
      * @param Identity $identity The identity of the aggregate.
@@ -67,13 +68,11 @@ interface EventSourcingRoot extends AggregateRoot
     public static function reconstitute(iterable $records, Identity $identity, ?Snapshot $snapshot = null): static;
 
     /**
-     * Returns a fresh copy of the recorded events without clearing the buffer.
+     * Returns the recorded events without clearing the buffer.
      *
-     * <p>A non-destructive read. The returned collection is a copy, so external mutation does not leak
-     * into the aggregate's internal buffer, and the buffer is left intact for a later {@see pullEvents()} to
-     * drain.</p>
+     * <p>The collection is immutable, and the buffer is left intact for a later {@see pullEvents()} to drain.</p>
      *
-     * @return EventRecords A copy of the recorded events, safe to iterate and mutate.
+     * @return EventRecords The recorded events, in the order they were recorded.
      */
     public function peekEvents(): EventRecords;
 
@@ -117,8 +116,9 @@ interface EventSourcingRoot extends AggregateRoot
      * <p>The default implementation provided by {@see EventSourcingRootBehavior} returns all object
      * properties except <code>recordedEvents</code> (transient buffer) and <code>aggregateVersion</code>
      * (already a first-class field on the snapshot). The private properties of every class of the hierarchy are
-     * part of it, and properties that were never initialized are not. Override to exclude infrastructure
-     * properties (loggers, caches, etc.) or to include only a curated subset of state.</p>
+     * part of it. Computed properties, and properties that were never initialized, are not. The values are the
+     * stored ones, read without running a get hook. Override to exclude infrastructure properties (loggers,
+     * caches, etc.) or to include only a curated subset of state.</p>
      *
      * <p>When a private property shares its name with a property of another class of the hierarchy, the class that
      * uses the trait keeps the plain name, and the other one is keyed as

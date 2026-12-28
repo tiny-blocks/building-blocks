@@ -10,7 +10,7 @@ trait SnapshotterBehavior
 {
     public function take(EventSourcingRoot $aggregate): void
     {
-        $this->persist(snapshot: Snapshot::fromAggregate(aggregate: $aggregate));
+        $this->persist(Snapshot::fromAggregate(aggregate: $aggregate));
     }
 
     /**

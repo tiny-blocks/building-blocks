@@ -7,12 +7,15 @@ namespace TinyBlocks\BuildingBlocks\Aggregate;
 use TinyBlocks\BuildingBlocks\Entity\Identity;
 use TinyBlocks\BuildingBlocks\Event\DomainEvent;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
+use TinyBlocks\BuildingBlocks\Event\EventRecords;
 use TinyBlocks\BuildingBlocks\Exceptions\EventHandlerMethodNotFound;
+use TinyBlocks\BuildingBlocks\Exceptions\EventRecordedByHandler;
 use TinyBlocks\BuildingBlocks\Exceptions\EventStreamOutOfOrder;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
 use TinyBlocks\BuildingBlocks\Exceptions\NoEventHandlerRegistered;
 use TinyBlocks\BuildingBlocks\Exceptions\SnapshotIdentityMismatch;
-use TinyBlocks\BuildingBlocks\Internal\HiddenProperties;
+use TinyBlocks\BuildingBlocks\Internal\EventHandlers;
+use TinyBlocks\BuildingBlocks\Internal\RawState;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 
 trait EventSourcingRootBehavior
@@ -45,11 +48,12 @@ trait EventSourcingRootBehavior
         $aggregate = static::blank(identity: $identity);
 
         if (!is_null($snapshot)) {
-            $aggregate->applySnapshot(snapshot: $snapshot);
+            $aggregate->applySnapshot($snapshot);
             $aggregate->aggregateVersion = $snapshot->aggregateVersion();
         }
 
         $current = $aggregate->aggregateVersion();
+        $handlers = EventHandlers::of(scope: self::class, aggregate: $aggregate);
 
         foreach ($records as $record) {
             if (!$record->aggregateVersion->isAfter(other: $current)) {
@@ -60,8 +64,9 @@ trait EventSourcingRootBehavior
                 );
             }
 
-            $aggregate->applyEvent(record: $record);
+            $handlers->handle(record: $record, handlers: $aggregate->eventHandlers());
             $current = $record->aggregateVersion;
+            $aggregate->aggregateVersion = $current;
         }
 
         return $aggregate;
@@ -80,39 +85,29 @@ trait EventSourcingRootBehavior
      *
      * @param DomainEvent $event The event to record and apply.
      * @throws InvalidEventType If the event's <code>eventType()</code> does not match the required pattern.
+     * @throws EventRecordedByHandler If the handler records another event. Discard the aggregate, whose state may
+     *                                have changed.
      * @throws NoEventHandlerRegistered If handlers are registered and none is keyed by the event's class.
      * @throws EventHandlerMethodNotFound If no handlers are registered and the aggregate has no method named
      *                                    <code>when</code> followed by the event's <code>eventType()</code>.
      */
     protected function when(DomainEvent $event): void
     {
-        $record = $this->buildEventRecord(event: $event);
-        $this->applyEvent(record: $record);
-        $this->appendRecordedEvent(record: $record);
-    }
+        $current = $this->aggregateVersion();
+        $record = EventRecord::from(
+            event: $event,
+            aggregateId: $this->identity(),
+            aggregateType: $this->aggregateType(),
+            aggregateVersion: $current->next()
+        );
+        EventHandlers::of(scope: self::class, aggregate: $this)
+            ->handle(record: $record, handlers: $this->eventHandlers());
 
-    private function applyEvent(EventRecord $record): void
-    {
-        $handlers = $this->eventHandlers();
-        $eventClass = $record->event::class;
-
-        if ($handlers !== []) {
-            if (!array_key_exists($eventClass, $handlers)) {
-                throw new NoEventHandlerRegistered(eventClass: $eventClass, aggregateClass: static::class);
-            }
-
-            $handlers[$eventClass]($record->event);
-            $this->aggregateVersion = $record->aggregateVersion;
-            return;
+        if ($this->aggregateVersion()->value !== $current->value) {
+            throw new EventRecordedByHandler(eventClass: $event::class, aggregateClass: static::class);
         }
 
-        $methodName = sprintf('when%s', $record->eventType->value);
-
-        if (!method_exists($this, $methodName)) {
-            throw new EventHandlerMethodNotFound(methodName: $methodName, aggregateClass: static::class);
-        }
-
-        $this->{$methodName}($record->event);
+        $this->recordedEvents = ($this->recordedEvents ?? EventRecords::createFromEmpty())->add(elements: $record);
         $this->aggregateVersion = $record->aggregateVersion;
     }
 
@@ -123,10 +118,9 @@ trait EventSourcingRootBehavior
 
     public function snapshotState(): array
     {
-        /** @var array<string, mixed> $state */
-        $state = get_object_vars($this);
+        $state = RawState::of(class: static::class, viewer: self::class)->valuesOf(target: $this);
         unset($state['recordedEvents'], $state['aggregateVersion']);
 
-        return [...$state, ...HiddenProperties::from(target: $this, viewer: self::class)->values()];
+        return $state;
     }
 }

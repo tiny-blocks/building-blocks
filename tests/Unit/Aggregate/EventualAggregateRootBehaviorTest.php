@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Aggregate;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Test\TinyBlocks\BuildingBlocks\Models\Ballot;
 use Test\TinyBlocks\BuildingBlocks\Models\BaseMembership;
+use Test\TinyBlocks\BuildingBlocks\Models\Discount;
 use Test\TinyBlocks\BuildingBlocks\Models\GuestReservation;
 use Test\TinyBlocks\BuildingBlocks\Models\Membership;
 use Test\TinyBlocks\BuildingBlocks\Models\Order;
@@ -16,6 +19,7 @@ use Test\TinyBlocks\BuildingBlocks\Models\OrderPlaced;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderShipped;
 use Test\TinyBlocks\BuildingBlocks\Models\Reservation;
 use Test\TinyBlocks\BuildingBlocks\Models\ReservationId;
+use Test\TinyBlocks\BuildingBlocks\Models\TicketId;
 use Test\TinyBlocks\BuildingBlocks\Models\TrialMembership;
 use Test\TinyBlocks\BuildingBlocks\Models\VersionedMembershipId;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
@@ -120,7 +124,7 @@ final class EventualAggregateRootBehaviorTest extends TestCase
         );
 
         /** @Then no exception is raised and the known identity is still restored */
-        self::assertTrue($reservation->identity()->equals(other: $reservationId));
+        self::assertSame($reservationId, $reservation->identity());
     }
 
     public function testOrderReconstituteRestoresVersionForNextEvent(): void
@@ -157,21 +161,6 @@ final class EventualAggregateRootBehaviorTest extends TestCase
         self::assertSame(2, $aggregateVersion->value);
     }
 
-    public function testRecordedEventsReturnsIndependentCopyOnEachCall(): void
-    {
-        /** @Given an order with one recorded event */
-        $order = Order::place(item: 'mug', orderId: new OrderId(value: 'ord-6'));
-
-        /** @And an external mutation applied to the first retrieved copy */
-        $order->peekEvents()->merge(other: $order->peekEvents());
-
-        /** @When retrieving the recorded events again */
-        $secondCopy = $order->peekEvents();
-
-        /** @Then the aggregate's own buffer is unaffected by the external mutation */
-        self::assertSame(1, $secondCopy->count());
-    }
-
     public function testBufferAccumulatesAcrossOperationsWithoutClearing(): void
     {
         /** @Given a placed order whose events are still buffered */
@@ -186,6 +175,22 @@ final class EventualAggregateRootBehaviorTest extends TestCase
         /** @Then the buffer accumulates events from both operations */
         self::assertSame(2, $order->peekEvents()->count());
         self::assertSame(1, $firstBatch->count());
+    }
+
+    public function testPeekEventsWhenCalledTwiceThenGivesTheSameRecords(): void
+    {
+        /** @Given an order with one recorded event */
+        $order = Order::place(item: 'mug', orderId: new OrderId(value: 'ord-6'));
+
+        /** @When peeking at its events twice */
+        $first = $order->peekEvents();
+        $second = $order->peekEvents();
+
+        /** @Then both calls give the same records */
+        self::assertSame($first->toArray(), $second->toArray());
+
+        /** @And the buffer still has them all */
+        self::assertSame($first->toArray(), $order->pullEvents()->toArray());
     }
 
     public function testReconstituteInitializesEmptyRecordedEventsBuffer(): void
@@ -233,7 +238,7 @@ final class EventualAggregateRootBehaviorTest extends TestCase
         );
 
         /** @Then the identity is restored on the reconstituted aggregate */
-        self::assertTrue($reservation->identity()->equals(other: $reservationId));
+        self::assertSame($reservationId, $reservation->identity());
     }
 
     public function testReconstituteHydratesStateSoCommandsBehaveCorrectly(): void
@@ -265,7 +270,7 @@ final class EventualAggregateRootBehaviorTest extends TestCase
         );
 
         /** @Then the defaulted status does not trigger an incomplete-state failure */
-        self::assertTrue($order->identity()->equals(other: $orderId));
+        self::assertSame($orderId, $order->identity());
     }
 
     public function testPushEventWhenEventTypeIsInvalidThenVersionDoesNotAdvance(): void
@@ -290,6 +295,23 @@ final class EventualAggregateRootBehaviorTest extends TestCase
 
         /** @And the aggregate is at that version */
         self::assertSame(1, $membership->aggregateVersion()->value);
+    }
+
+    #[DataProvider('columnsWithNoStoredProperty')]
+    public function testReconstitutePartialWhenKeyIsNoStoredPropertyThenIgnoresIt(string $columns): void
+    {
+        /** @Given a row whose last column is not a stored property */
+        $row = array_combine(explode(',', $columns), [50, 10, 99]);
+
+        /** @When reconstituting a discount from it */
+        $discount = Discount::reconstitutePartial(
+            identity: new TicketId(value: 'discount-1'),
+            aggregateState: $row,
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the other columns are assigned */
+        self::assertSame(10, $discount->percentage);
     }
 
     public function testReconstituteStrictWhenParentHasPrivateStateThenHydratesIt(): void
@@ -336,7 +358,23 @@ final class EventualAggregateRootBehaviorTest extends TestCase
         );
 
         /** @Then the unknown key is ignored and reconstitution succeeds */
-        self::assertTrue($reservation->identity()->equals(other: $reservationId));
+        self::assertSame($reservationId, $reservation->identity());
+    }
+
+    public function testReconstitutePartialWhenComputedPropertyHasSetHookThenRunsIt(): void
+    {
+        /** @Given the number of discounts already redeemed */
+        $redemptions = Discount::redemptions();
+
+        /** @When reconstituting a discount with a code, which has only a set hook */
+        Discount::reconstitutePartial(
+            identity: new TicketId(value: 'discount-1'),
+            aggregateState: ['code' => 'SUMMER'],
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the hook ran once */
+        self::assertSame(($redemptions + 1), Discount::redemptions());
     }
 
     public function testReconstituteStrictWhenParentStateIsMissingThenNamesItIncomplete(): void
@@ -356,6 +394,22 @@ final class EventualAggregateRootBehaviorTest extends TestCase
             /** @Then the exception names the private properties of the parent class */
             self::assertSame([sprintf('%s::note', BaseMembership::class), 'plan'], $exception->propertyNames);
         }
+    }
+
+    public function testReconstituteStrictWhenStaticPropertyHasNoValueThenStillSucceeds(): void
+    {
+        /** @Given an identity for a discount whose class has a static property without a value */
+        $discountId = new TicketId(value: 'discount-1');
+
+        /** @When reconstituting it strictly with its whole state */
+        $discount = Discount::reconstituteStrict(
+            identity: $discountId,
+            aggregateState: ['limit' => 50, 'percentage' => 10, 'used' => 3],
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the discount is returned with its identity */
+        self::assertSame($discountId, $discount->identity());
     }
 
     public function testReconstituteStrictWhenRequiredPropertyOmittedThenNamesItIncomplete(): void
@@ -446,5 +500,80 @@ final class EventualAggregateRootBehaviorTest extends TestCase
             /** @Then the exception names every uninitialized required property */
             self::assertEqualsCanonicalizing(['status', 'guest'], $exception->propertyNames);
         }
+    }
+
+    public function testReconstitutePartialWhenKeysAreStaticPropertiesThenTheClassesAreNotChanged(): void
+    {
+        /** @Given a state with keys named after a static property of the class and one of its parent */
+        $state = ['applications' => 99, 'instances' => 99];
+
+        /** @When reconstituting a discount from it */
+        Discount::reconstitutePartial(
+            identity: new TicketId(value: 'discount-1'),
+            aggregateState: $state,
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the static property of the class keeps its value */
+        self::assertSame(0, Discount::$applications);
+
+        /** @And the one of the parent class too */
+        self::assertSame(0, Discount::instances());
+    }
+
+    public function testPushEventWhenAggregateHasMethodsNamedAsTheRecordingStepsThenRecordsTheEvent(): void
+    {
+        /** @Given a ballot with its own applyEvent, buildEventRecord, and appendRecordedEvent */
+        $ballot = Ballot::reconstitutePartial(
+            identity: new TicketId(value: 'ballot-1'),
+            aggregateState: [],
+            aggregateVersion: AggregateVersion::initial()
+        );
+
+        /** @When issuing it */
+        $ballot->issue();
+
+        /** @Then its event is recorded */
+        self::assertSame(1, $ballot->peekEvents()->count());
+    }
+
+    public function testReconstitutePartialWhenPropertiesHaveSetHooksThenTheyRunInTheOrderOfTheKeys(): void
+    {
+        /** @Given a state whose limit comes before the percentage that it limits */
+        $state = ['limit' => 50, 'percentage' => 80];
+
+        /** @When reconstituting a discount from it */
+        $discount = Discount::reconstitutePartial(
+            identity: new TicketId(value: 'discount-1'),
+            aggregateState: $state,
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the percentage is limited */
+        self::assertSame(50, $discount->percentage);
+    }
+
+    public function testReconstitutePartialWhenParentHasPrivateSetHookThenItRunsAfterTheOwnProperties(): void
+    {
+        /** @Given a state whose first key is private to the parent class and limited by the second one */
+        $state = ['used' => 80, 'limit' => 50];
+
+        /** @When reconstituting a discount from it */
+        $discount = Discount::reconstitutePartial(
+            identity: new TicketId(value: 'discount-1'),
+            aggregateState: $state,
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the use is limited */
+        self::assertSame(50, $discount->used());
+    }
+
+    public static function columnsWithNoStoredProperty(): array
+    {
+        return [
+            'number'            => ['limit,percentage,0'],
+            'computed property' => ['limit,percentage,kind']
+        ];
     }
 }

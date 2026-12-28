@@ -9,6 +9,8 @@ use Test\TinyBlocks\BuildingBlocks\Models\ProductV1Upcaster;
 use TinyBlocks\BuildingBlocks\Event\EventType;
 use TinyBlocks\BuildingBlocks\Event\Revision;
 use TinyBlocks\BuildingBlocks\Upcast\IntermediateEvent;
+use TinyBlocks\BuildingBlocks\Upcast\SingleUpcasterBehavior;
+use TinyBlocks\BuildingBlocks\Upcast\Upcaster;
 
 final class SingleUpcasterBehaviorTest extends TestCase
 {
@@ -74,5 +76,35 @@ final class SingleUpcasterBehaviorTest extends TestCase
 
         /** @Then the same instance is returned unchanged */
         self::assertSame($event, $upcasted);
+    }
+
+    public function testUpcastWhenRewriteRenamesTheParameterThenAppliesIt(): void
+    {
+        /** @Given an upcaster whose rewrite names its parameter in another way */
+        $upcaster = new class implements Upcaster {
+            use SingleUpcasterBehavior;
+
+            private const int TO_REVISION = 2;
+            private const int FROM_REVISION = 1;
+            private const string EXPECTED_EVENT_TYPE = 'ProductAdded';
+
+            protected function rewrite(array $stored): array
+            {
+                return [...$stored, 'quantity' => 1];
+            }
+        };
+
+        /** @And an event at revision 1 */
+        $event = IntermediateEvent::from(
+            type: EventType::fromString(value: 'ProductAdded'),
+            revision: Revision::initial(),
+            serializedEvent: ['productId' => 'prod-1']
+        );
+
+        /** @When upcasting the event */
+        $upcasted = $upcaster->upcast(event: $event);
+
+        /** @Then the payload is rewritten */
+        self::assertSame(['productId' => 'prod-1', 'quantity' => 1], $upcasted->serializedEvent);
     }
 }

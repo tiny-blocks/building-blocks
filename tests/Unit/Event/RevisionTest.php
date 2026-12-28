@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use TinyBlocks\BuildingBlocks\Event\Revision;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidRevision;
+use TinyBlocks\Mapper\Mapper;
 
 final class RevisionTest extends TestCase
 {
@@ -222,6 +223,15 @@ final class RevisionTest extends TestCase
 
         /** @When constructing with an invalid value */
         Revision::of(value: 0);
+    }
+
+    public function testReadByMapperWhenValueIsBelowOneThenThrowsInvalidRevision(): void
+    {
+        /** @Then an exception indicating an invalid value should be thrown */
+        $this->expectException(InvalidRevision::class);
+
+        /** @When the mapper reads it from a number below the lowest one */
+        Mapper::create()->toObject(type: Revision::class, source: ['value' => 0]);
     }
 
     public static function invalidValues(): array

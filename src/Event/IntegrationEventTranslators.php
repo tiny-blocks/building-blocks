@@ -29,9 +29,7 @@ final class IntegrationEventTranslators extends Collection
     public function findFor(EventRecord $record): ?IntegrationEventTranslator
     {
         return $this->findBy(
-            predicates: static fn(IntegrationEventTranslator $translator): bool => $translator->supports(
-                record: $record
-            )
+            predicates: static fn(IntegrationEventTranslator $translator): bool => $translator->supports($record)
         );
     }
 }

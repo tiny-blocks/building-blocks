@@ -7,9 +7,14 @@ namespace TinyBlocks\BuildingBlocks\Event;
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
 use TinyBlocks\BuildingBlocks\Internal\ClassName;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
+/**
+ * The stored name of an event, a PascalCase text that does not depend on the name of the class.
+ */
+#[Factory(method: 'fromString')]
 final readonly class EventType implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;

@@ -15,9 +15,9 @@ trait SingleIdentityBehavior
     {
         $visible = get_object_vars($this);
         $properties = $visible === []
-            ? [...HiddenProperties::from(target: $this, viewer: self::class)->values()]
+            ? HiddenProperties::of(class: static::class, viewer: self::class)->valuesOf(target: $this)
             : $visible;
 
-        return reset($properties);
+        return array_first($properties);
     }
 }

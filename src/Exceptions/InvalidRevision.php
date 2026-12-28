@@ -6,6 +6,9 @@ namespace TinyBlocks\BuildingBlocks\Exceptions;
 
 use InvalidArgumentException;
 
+/**
+ * Raised when the revision of an event is below 1.
+ */
 final class InvalidRevision extends InvalidArgumentException
 {
     public function __construct(public readonly int $value)

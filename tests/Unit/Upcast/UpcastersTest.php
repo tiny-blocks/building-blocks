@@ -10,6 +10,7 @@ use Test\TinyBlocks\BuildingBlocks\Models\ProductV2Upcaster;
 use TinyBlocks\BuildingBlocks\Event\EventType;
 use TinyBlocks\BuildingBlocks\Event\Revision;
 use TinyBlocks\BuildingBlocks\Upcast\IntermediateEvent;
+use TinyBlocks\BuildingBlocks\Upcast\Upcaster;
 use TinyBlocks\BuildingBlocks\Upcast\Upcasters;
 
 final class UpcastersTest extends TestCase
@@ -107,5 +108,29 @@ final class UpcastersTest extends TestCase
 
         /** @Then the event is returned unchanged */
         self::assertTrue($chained->equals(other: $event));
+    }
+
+    public function testChainWhenUpcasterRenamesTheParameterThenAppliesIt(): void
+    {
+        /** @Given an upcaster that names its parameter in another way */
+        $upcaster = new class implements Upcaster {
+            public function upcast(IntermediateEvent $stored): IntermediateEvent
+            {
+                return $stored->withRevision(revision: Revision::of(value: 2));
+            }
+        };
+
+        /** @And an event at revision 1 */
+        $event = IntermediateEvent::from(
+            type: EventType::fromString(value: 'ProductAdded'),
+            revision: Revision::initial(),
+            serializedEvent: ['productId' => 'prod-1']
+        );
+
+        /** @When chaining through that upcaster */
+        $chained = Upcasters::createFrom(elements: [$upcaster])->chain(event: $event);
+
+        /** @Then the event is at revision 2 */
+        self::assertSame(2, $chained->revision->value);
     }
 }

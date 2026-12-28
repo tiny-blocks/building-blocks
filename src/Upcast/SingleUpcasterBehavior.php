@@ -19,7 +19,7 @@ trait SingleUpcasterBehavior
         }
 
         return $event
-            ->withSerializedEvent(serializedEvent: $this->rewrite(payload: $event->serializedEvent))
+            ->withSerializedEvent(serializedEvent: $this->rewrite($event->serializedEvent))
             ->withRevision(revision: Revision::of(value: static::TO_REVISION));
     }
 

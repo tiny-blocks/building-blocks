@@ -6,6 +6,7 @@ namespace TinyBlocks\BuildingBlocks;
 
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidUtc;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Instant;
 use TinyBlocks\Time\Precision;
@@ -19,6 +20,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * time are equal regardless of how they were created, and so that the ISO 8601 representation
  * round-trips without losing the sub-second part.</p>
  */
+#[Factory(method: 'fromIso8601')]
 final readonly class Utc implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
@@ -53,6 +55,9 @@ final readonly class Utc implements ValueObject, JsonSerializable
 
     /**
      * Creates a UTC from an ISO 8601 representation.
+     *
+     * <p>A date and time without an offset, separated by a space as databases return it, is read as UTC
+     * (e.g. 2026-02-17 10:30:00 or 2026-02-17 10:30:00.123456).</p>
      *
      * @param string $value An ISO 8601 date-time string, with or without a fractional second
      *                      (e.g. 2026-02-17T10:30:00+00:00 or 2026-02-17T10:30:00.123456+00:00).

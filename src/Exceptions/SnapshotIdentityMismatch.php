@@ -8,6 +8,9 @@ use RuntimeException;
 use TinyBlocks\BuildingBlocks\Entity\Identity;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 
+/**
+ * Raised when a snapshot was taken from an aggregate with another identity.
+ */
 final class SnapshotIdentityMismatch extends RuntimeException
 {
     public function __construct(

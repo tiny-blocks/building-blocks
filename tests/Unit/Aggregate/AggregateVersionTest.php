@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidAggregateVersion;
+use TinyBlocks\Mapper\Mapper;
 
 final class AggregateVersionTest extends TestCase
 {
@@ -246,6 +247,15 @@ final class AggregateVersionTest extends TestCase
 
         /** @When constructing with a negative value */
         AggregateVersion::of(value: -1);
+    }
+
+    public function testReadByMapperWhenValueIsBelowZeroThenThrowsInvalidAggregateVersion(): void
+    {
+        /** @Then an exception indicating an invalid value should be thrown */
+        $this->expectException(InvalidAggregateVersion::class);
+
+        /** @When the mapper reads it from a number below the lowest one */
+        Mapper::create()->toObject(type: AggregateVersion::class, source: ['value' => -1]);
     }
 
     public static function negativeValues(): array

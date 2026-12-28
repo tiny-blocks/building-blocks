@@ -6,9 +6,11 @@ namespace TinyBlocks\BuildingBlocks\Aggregate;
 
 use TinyBlocks\BuildingBlocks\Entity\Identity;
 use TinyBlocks\BuildingBlocks\Event\DomainEvent;
+use TinyBlocks\BuildingBlocks\Event\EventRecord;
+use TinyBlocks\BuildingBlocks\Event\EventRecords;
 use TinyBlocks\BuildingBlocks\Exceptions\IncompleteAggregateState;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
-use TinyBlocks\BuildingBlocks\Internal\AggregateReflection;
+use TinyBlocks\BuildingBlocks\Internal\AggregateClass;
 
 trait EventualAggregateRootBehavior
 {
@@ -25,7 +27,7 @@ trait EventualAggregateRootBehavior
             aggregateVersion: $aggregateVersion
         );
 
-        $missingProperties = AggregateReflection::uninitializedRequiredProperties(target: $aggregate);
+        $missingProperties = AggregateClass::named(name: static::class)->missingFrom(target: $aggregate);
 
         if ($missingProperties !== []) {
             throw new IncompleteAggregateState(className: static::class, propertyNames: $missingProperties);
@@ -40,7 +42,7 @@ trait EventualAggregateRootBehavior
         AggregateVersion $aggregateVersion
     ): static {
         $aggregate = static::createBlank(identity: $identity);
-        AggregateReflection::hydrate(state: $aggregateState, target: $aggregate);
+        AggregateClass::named(name: static::class)->hydrate(state: $aggregateState, target: $aggregate);
         $aggregate->aggregateVersion = $aggregateVersion;
 
         return $aggregate;
@@ -59,6 +61,13 @@ trait EventualAggregateRootBehavior
      */
     protected function pushEvent(DomainEvent $event): void
     {
-        $this->appendRecordedEvent(record: $this->buildEventRecord(event: $event));
+        $record = EventRecord::from(
+            event: $event,
+            aggregateId: $this->identity(),
+            aggregateType: $this->aggregateType(),
+            aggregateVersion: $this->aggregateVersion()->next()
+        );
+        $this->recordedEvents = ($this->recordedEvents ?? EventRecords::createFromEmpty())->add(elements: $record);
+        $this->aggregateVersion = $record->aggregateVersion;
     }
 }

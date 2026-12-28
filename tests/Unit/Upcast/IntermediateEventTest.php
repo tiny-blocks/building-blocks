@@ -8,7 +8,10 @@ use PHPUnit\Framework\TestCase;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Event\EventType;
 use TinyBlocks\BuildingBlocks\Event\Revision;
+use TinyBlocks\BuildingBlocks\Exceptions\InvalidRevision;
 use TinyBlocks\BuildingBlocks\Upcast\IntermediateEvent;
+use TinyBlocks\BuildingBlocks\Uuid;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 
 final class IntermediateEventTest extends TestCase
 {
@@ -286,5 +289,46 @@ final class IntermediateEventTest extends TestCase
 
         /** @Then they are not equal */
         self::assertFalse($areEqual);
+    }
+
+    public function testEqualsWhenPayloadsHoldEqualValueObjectsThenReturnsTrue(): void
+    {
+        /** @Given an event whose payload holds an identifier */
+        $event = IntermediateEvent::from(
+            type: EventType::fromString(value: 'ProductAdded'),
+            revision: Revision::initial(),
+            serializedEvent: ['productId' => Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001')]
+        );
+
+        /** @And another event whose payload holds the same identifier in another object */
+        $other = IntermediateEvent::from(
+            type: EventType::fromString(value: 'ProductAdded'),
+            revision: Revision::initial(),
+            serializedEvent: ['productId' => Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001')]
+        );
+
+        /** @When comparing them */
+        $areEqual = $event->equals(other: $other);
+
+        /** @Then they are equal */
+        self::assertTrue($areEqual);
+    }
+
+    public function testBuildFromWhenPayloadIsMissingThenThrowsUnmappableSource(): void
+    {
+        /** @Then an exception indicating a source that cannot be read should be thrown */
+        $this->expectException(UnmappableSource::class);
+
+        /** @When reading an event from a source without its payload */
+        IntermediateEvent::buildFrom(source: ['type' => 'ProductAdded', 'revision' => 1]);
+    }
+
+    public function testBuildFromWhenRevisionIsNotValidThenThrowsInvalidRevision(): void
+    {
+        /** @Then an exception indicating an invalid revision should be thrown */
+        $this->expectException(InvalidRevision::class);
+
+        /** @When reading an event from a source with a revision below the lowest one */
+        IntermediateEvent::buildFrom(source: ['type' => 'ProductAdded', 'revision' => 0, 'serializedEvent' => []]);
     }
 }

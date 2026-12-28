@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks\Internal;
 
-use Generator;
 use ReflectionClass;
+use ReflectionProperty;
 
 final readonly class HierarchyClass
 {
@@ -27,20 +27,20 @@ final readonly class HierarchyClass
     }
 
     /**
-     * @return Generator<int, HiddenProperty>
+     * @return array<string, ReflectionProperty>
      */
-    public function hiddenStateOf(object $target): Generator
+    public function hiddenState(): array
     {
+        $state = [];
+
         foreach (new ReflectionClass(objectOrClass: $this->name)->getProperties() as $property) {
-            if (!$this->viewer->isBlindTo(property: $property)) {
-                continue;
-            }
+            $hidden = HiddenProperty::of(property: $property, hierarchy: $this->hierarchy);
 
-            $hidden = HiddenProperty::of(target: $target, property: $property, hierarchy: $this->hierarchy);
-
-            if ($hidden->isState()) {
-                yield $hidden;
+            if ($this->viewer->isBlindTo(property: $property) && $hidden->isState()) {
+                $state[$hidden->key] = $property;
             }
         }
+
+        return $state;
     }
 }

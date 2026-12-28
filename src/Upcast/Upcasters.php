@@ -7,6 +7,8 @@ namespace TinyBlocks\BuildingBlocks\Upcast;
 use TinyBlocks\Collection\Collection;
 
 /**
+ * The upcasters of an application, applied to a stored event in the order they were given.
+ *
  * @extends Collection<Upcaster>
  */
 final class Upcasters extends Collection
@@ -24,7 +26,7 @@ final class Upcasters extends Collection
     public function chain(IntermediateEvent $event): IntermediateEvent
     {
         $upcast = static function (IntermediateEvent $carried, Upcaster $upcaster): IntermediateEvent {
-            return $upcaster->upcast(event: $carried);
+            return $upcaster->upcast($carried);
         };
 
         $upcasted = $this->reduce(accumulator: $upcast, initial: $event);

@@ -5,13 +5,23 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Event;
 
 use PHPUnit\Framework\TestCase;
+use Ramsey\Uuid\Uuid as RamseyUuid;
+use Test\TinyBlocks\BuildingBlocks\Models\Category;
+use Test\TinyBlocks\BuildingBlocks\Models\CategoryMoved;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderPlaced;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderShipped;
+use Test\TinyBlocks\BuildingBlocks\Models\SeminarScheduled;
+use Test\TinyBlocks\BuildingBlocks\Models\TicketId;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
 use TinyBlocks\BuildingBlocks\Utc;
 use TinyBlocks\BuildingBlocks\Uuid;
+use TinyBlocks\Mapper\Configuration;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
+use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Period;
 
 final class EventRecordTest extends TestCase
 {
@@ -157,6 +167,43 @@ final class EventRecordTest extends TestCase
         self::assertTrue($areEqual);
     }
 
+    public function testFromWhenIdIsOmittedThenGeneratesVersion7Identifier(): void
+    {
+        /** @Given an event */
+        $event = new OrderPlaced(item: 'book');
+
+        /** @When building a record without an identifier */
+        $record = EventRecord::from(
+            event: $event,
+            aggregateId: new OrderId(value: 'ord-1'),
+            aggregateType: 'Order',
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the version of its identifier is 7 */
+        self::assertSame(7, RamseyUuid::fromString(uuid: $record->id->toString())->getVersion());
+    }
+
+    public function testFromWhenNoInstantIsGivenThenStampsTheCurrentMoment(): void
+    {
+        /** @Given the moment before the record is built */
+        $before = Utc::now()->toIso8601();
+
+        /** @When building a record of an event that carries no instant */
+        $record = EventRecord::from(
+            event: new OrderPlaced(item: 'book'),
+            aggregateId: new OrderId(value: 'ord-1'),
+            aggregateType: 'Order',
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the record is not stamped before that moment */
+        self::assertGreaterThanOrEqual($before, $record->occurredAt->toIso8601());
+
+        /** @And it is not stamped after the current one */
+        self::assertLessThanOrEqual(Utc::now()->toIso8601(), $record->occurredAt->toIso8601());
+    }
+
     public function testEqualsReturnsFalseForRecordsWithDifferentIdentifiers(): void
     {
         /** @Given an aggregate identity */
@@ -198,6 +245,31 @@ final class EventRecordTest extends TestCase
         self::assertFalse($areEqual);
     }
 
+    public function testFromWhenIdIsOmittedTwiceThenEachRecordHasItsOwnIdentifier(): void
+    {
+        /** @Given an event */
+        $event = new OrderPlaced(item: 'book');
+
+        /** @And a record built from it */
+        $first = EventRecord::from(
+            event: $event,
+            aggregateId: new OrderId(value: 'ord-1'),
+            aggregateType: 'Order',
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @When building another record from the same values */
+        $second = EventRecord::from(
+            event: $event,
+            aggregateId: new OrderId(value: 'ord-1'),
+            aggregateType: 'Order',
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then the identifiers differ */
+        self::assertNotSame($first->id->toString(), $second->id->toString());
+    }
+
     public function testFromWhenEventCarriesOccurrenceInstantThenRecordUsesThatInstant(): void
     {
         /** @Given the instant the shipment happened */
@@ -216,6 +288,29 @@ final class EventRecordTest extends TestCase
 
         /** @Then the record carries the instant from the event */
         self::assertSame($shippedAt, $record->occurredAt);
+    }
+
+    public function testMappedRecordWhenEventLeadsBackToItselfThenThrowsUnmappableSource(): void
+    {
+        /** @Given a category */
+        $category = new Category(name: 'books');
+
+        /** @And that category moved under itself */
+        $category->moveUnder(parent: $category);
+
+        /** @And the record of an event that holds it */
+        $record = EventRecord::from(
+            event: new CategoryMoved(reason: 'typo', category: $category),
+            aggregateId: new OrderId(value: 'ord-1'),
+            aggregateType: 'Category',
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @Then an exception indicating that the event cannot be written is raised */
+        $this->expectException(UnmappableSource::class);
+
+        /** @When the mapper writes the record */
+        Mapper::create()->toArray(source: $record);
     }
 
     public function testFromWhenExplicitInstantAndEventInstantGivenThenExplicitInstantWins(): void
@@ -240,5 +335,46 @@ final class EventRecordTest extends TestCase
 
         /** @Then the explicit occurrence timestamp is applied */
         self::assertSame($occurredAt, $record->occurredAt);
+    }
+
+    public function testMappedRecordWhenMicrosecondsArePreservedThenInstantAndPeriodKeepThem(): void
+    {
+        /** @Given the period of a seminar, with microseconds */
+        $period = Period::from(
+            from: Instant::fromString(value: '2026-02-17T10:30:00.123456+00:00'),
+            to: Instant::fromString(value: '2026-02-17T11:30:00.654321+00:00')
+        );
+
+        /** @And an event that holds the period and the instant when it was announced */
+        $scheduledEvent = new SeminarScheduled(
+            period: $period,
+            announcedAt: Instant::fromString(value: '2026-02-01T09:00:00.000007+00:00')
+        );
+
+        /** @And the record of that event */
+        $record = EventRecord::from(
+            event: $scheduledEvent,
+            aggregateId: new TicketId(value: 'tic-1'),
+            aggregateType: 'Seminar',
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @When the mapper writes the record with microseconds */
+        $written = Mapper::create()->toArray(
+            source: $record,
+            configuration: Configuration::default()->preservingMicroseconds()
+        );
+
+        /** @Then the instant and both ends of the period have their fraction */
+        self::assertSame(
+            [
+                'period'      => [
+                    'from' => '2026-02-17T10:30:00.123456+00:00',
+                    'to'   => '2026-02-17T11:30:00.654321+00:00'
+                ],
+                'announcedAt' => '2026-02-01T09:00:00.000007+00:00'
+            ],
+            $written['event']
+        );
     }
 }
