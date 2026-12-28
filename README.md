@@ -8,6 +8,7 @@
     + [Identities](#identities)
         - [SingleIdentity](#singleidentity)
         - [CompoundIdentity](#compoundidentity)
+        - [UuidV7IdentityBehavior](#uuidv7identitybehavior)
     + [Entities](#entities)
         - [identityProperty](#identityproperty)
         - [identity, identityName, and identityValue](#identity-identityname-and-identityvalue)
@@ -159,7 +160,9 @@ compares it by value. These types are in `TinyBlocks\BuildingBlocks\Entity`.
 
 #### SingleIdentity
 
-An identity with one field, such as a text, an integer, or a [Uuid](#uuid). `identityValue` returns that field.
+An identity with one field, such as a text, an integer, or a [Uuid](#uuid). `identityValue` returns that field. Use the
+`Uuid` of this library, because an object of another package, such as `ramsey/uuid`, is compared by instance, and two
+identities with the same value would be different.
 
 ```php
 $orderId->identityValue();                           # ord-1
@@ -190,6 +193,32 @@ final readonly class AppointmentId implements CompoundIdentity
 $appointmentId = new AppointmentId(tenantId: 'tenant-1', practitionerId: 42);
 $appointmentId->identityValue(); # ['tenantId' => 'tenant-1', 'practitionerId' => 42]
 ```
+
+#### UuidV7IdentityBehavior
+
+Gives a `SingleIdentity` that is a version 7 [Uuid](#uuid) its `from` and `generate`. `identityValue` returns the text.
+Add [JsonIdentityBehavior](#jsonidentitybehavior) to write it in JSON.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
+use TinyBlocks\BuildingBlocks\Entity\UuidV7IdentityBehavior;
+
+final readonly class InvoiceId implements SingleIdentity
+{
+    use UuidV7IdentityBehavior;
+}
+
+$invoiceId = InvoiceId::from(value: '0190B9A4-7A2C-7000-8000-000000000001');
+$invoiceId->identityValue(); # 0190b9a4-7a2c-7000-8000-000000000001
+
+InvoiceId::generate()->equals(other: $invoiceId); # false
+```
+
+`from` raises `InvalidUuid` like [fromV7](#uuid).
 
 ### Entities
 
@@ -292,7 +321,9 @@ $order->aggregateVersion()->value; # 1
 ```
 
 Store it with the state, and use it to find two processes that changed the same aggregate. **The library does not check
-it against the database.** Your repository has to refuse the write when the stored version is not the one it loaded.
+it against the database.** Your repository has to refuse the write when the stored version is not `loadedVersion()`,
+the version before the recorded events. Read it before [pullEvents](#pullevents):
+`UPDATE orders SET aggregate_version = :current WHERE id = :id AND aggregate_version = :loaded`.
 
 When [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper) converts an aggregate to an array, it leaves out the
 version and the recorded events.
@@ -409,7 +440,7 @@ The events are not returned twice, so load the aggregate again after a save or a
 
 #### peekEvents
 
-Returns a copy of the recorded events and keeps the buffer. Use it to look at them, such as in tests.
+Returns the recorded events and keeps the buffer. Use it to look at them, such as in tests.
 
 ```php
 $placed = Order::place(id: $orderId, item: 'book');
@@ -460,7 +491,8 @@ $loaded->aggregateVersion()->value; # 7
 ```
 
 The keys of `aggregateState` are property names, and a key that matches no property is ignored. When a parent class has
-a private property with the same name as one of the aggregate, its key is `Fully\Qualified\ParentClass::name`.
+a private property with the same name as one of the aggregate, its key is `Fully\Qualified\ParentClass::name`. The set
+hooks of the properties run, in the order of the keys, so a hook must accept a value that was already stored.
 
 Raises `IncompleteAggregateState` when a property is left without a value. A property that has a default value, or that
 has no type, is never reported.
@@ -669,7 +701,7 @@ $cart->productIds; # ['prod-1', 'prod-2']
 ```
 
 An event whose handler throws is not recorded. Inside the handler, `aggregateVersion` is still the version before the
-event.
+event. A handler must not record another event: `when` then raises `EventRecordedByHandler`.
 
 Raises `EventHandlerMethodNotFound` when the handler does not exist, and `InvalidEventType` like
 [pushEvent](#pushevent).
@@ -707,6 +739,7 @@ Cart::reconstitute(records: $cartRecords, identity: $cartId)->productIds; # ['pr
 | A record that is repeated, out of order, or already included in the snapshot | Raises `EventStreamOutOfOrder`    |
 | A snapshot of another identity                                               | Raises `SnapshotIdentityMismatch` |
 | A gap between two versions                                                   | Is accepted                       |
+| A record of another aggregate, or a snapshot of another aggregate type       | Is not checked                    |
 
 It raises `EventHandlerMethodNotFound` under the same condition as [when](#when).
 
@@ -725,7 +758,9 @@ $cart->addProduct(productId: 'prod-3');
 $reloaded = Cart::reconstitute(records: $cart->pullEvents(), identity: $cartId, snapshot: $snapshot);
 ```
 
-Store these fields, and pass them to `Snapshot::restore`, which has parameters with the same names:
+Store these fields, and pass them to `Snapshot::restore`, which has parameters with the same names. Write the state with
+[tiny-blocks/mapper](https://github.com/tiny-blocks/mapper), because `json_encode` drops the private properties of the
+objects in it.
 
 | Method               | Returns                                                                                |
 |----------------------|----------------------------------------------------------------------------------------|
@@ -804,8 +839,11 @@ $cart->addProduct(productId: 'prod-4');
 SnapshotEvery::events(count: 2)->shouldSnapshot(aggregate: $cart); # true
 ```
 
-Ask it once for each save, before `pullEvents`. After that call, `SnapshotEvery` sees only the current version, and misses
-a multiple of `count` that several events jumped over.
+Ask it once for each save, before `pullEvents`, and keep the answer. Take the snapshot after the commit, or in the same
+transaction when it is stored in the same database, or a rollback leaves a snapshot of events that were not stored.
+
+After `pullEvents`, `SnapshotEvery` sees only the current version, and misses a multiple of `count` that several events
+jumped over.
 
 Raises `InvalidSnapshotCount` when `count` is below `1`.
 
@@ -911,18 +949,19 @@ These types are immutable, and `equals` compares them by value.
 
 `TinyBlocks\BuildingBlocks\Uuid` creates and validates identifiers. Version 7 is ordered by the moment of creation.
 
-| Method           | Returns                                   |
-|------------------|-------------------------------------------|
-| `generateV7()`   | A new version 7 identifier.               |
-| `from(value:)`   | The identifier of a text, in any version. |
-| `fromV7(value:)` | The same, and accepts only version 7.     |
-| `toString()`     | The text of the identifier, in lowercase. |
+| Method           | Returns                                                                      |
+|------------------|------------------------------------------------------------------------------|
+| `generateV7()`   | A new version 7 identifier.                                                  |
+| `from(value:)`   | The identifier of a text, in any version.                                    |
+| `fromV7(value:)` | The same, and accepts only version 7.                                        |
+| `toString()`     | The text of the identifier, in lowercase. A cast to `string` gives the same. |
 
 ```php
 Uuid::from(value: '0190B9A4-7A2C-7000-8000-000000000001')->toString(); # 0190b9a4-7a2c-7000-8000-000000000001
 ```
 
-`from` and `fromV7` raise `InvalidUuid` when the text is not a valid identifier.
+`from` and `fromV7` raise `InvalidUuid` when the text is not a valid identifier. `tryFrom` and `tryFromV7` return `null`
+instead.
 
 #### Utc
 
@@ -958,13 +997,13 @@ $version->isAfter(other: AggregateVersion::first()); # true
 $version->next()->value;                             # 6
 ```
 
-`isAfter` and `isBefore` come from `TinyBlocks\BuildingBlocks\Ordinal`. A type of your own gets them with
-`OrdinalBehavior` and a `value` method.
+`isAfter` and `isBefore` come from `OrdinalBehavior`, and compare two values of the same type. A type of your own gets
+them by implementing `TinyBlocks\BuildingBlocks\Ordinal` and using that trait.
 
 ### JSON
 
 `json_encode` and [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper), installed with this library, write the
-same text.
+same structure.
 
 #### Written forms
 
@@ -975,8 +1014,15 @@ same text.
 | `Revision`, `ModelVersion`, `AggregateVersion` | Integer.                                               |
 | `EventRecords`                                 | A list with one object per record, the event included. |
 
+After `filter` or `slice`, `EventRecords` keeps the keys, so it is written as an object. `discardingKeys` makes it a
+list again.
+
 An event is written with **every property, the private ones included**. Mark with `TinyBlocks\Mapper\Transient` what
-must stay out, such as a secret. An event with a single property is written as the value of that property.
+must stay out, such as a secret. An event with a single property is written as the value of that property, unless that
+value is an object with several fields, which keeps the name.
+
+**`json_encode` of a single `EventRecord` or `IntegrationEventRecord` does not follow this.** It writes every public
+property of the event, the ones marked with `Transient` included. Encode an `EventRecords`, or use the mapper.
 
 #### JsonIdentityBehavior
 

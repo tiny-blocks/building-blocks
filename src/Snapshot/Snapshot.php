@@ -12,6 +12,9 @@ use TinyBlocks\BuildingBlocks\Utc;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
+/**
+ * The state of an event-sourced aggregate at one version, stored so that a replay does not start from the first event.
+ */
 final readonly class Snapshot implements ValueObject
 {
     use ValueObjectBehavior;
@@ -72,9 +75,10 @@ final readonly class Snapshot implements ValueObject
      * Tells whether this snapshot was taken from the aggregate with the given identity.
      *
      * <p>Values are compared by their text, so an identifier that a store returns as <code>'42'</code> matches
-     * the integer <code>42</code>. A compound identity is compared field by field, in any order, nested values
-     * included. A field that is missing or null on one of the sides, or that is a single value on one side and a
-     * compound one on the other, proves nothing and is not compared.</p>
+     * the integer <code>42</code>. A UUID matches in any letter case, with or without hyphens, and as its 16
+     * bytes. A compound identity is compared field by field, in any order, nested values included. A field that
+     * is missing or null on one of the sides, or that is a single value on one side and a compound one on the
+     * other, proves nothing and is not compared.</p>
      *
      * @param Identity $identity The identity to compare against.
      * @return bool True unless a field of the captured identity value differs from the given identity.

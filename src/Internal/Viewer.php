@@ -11,7 +11,7 @@ final readonly class Viewer
     /**
      * @param class-string $class
      */
-    private function __construct(public string $class)
+    private function __construct(private string $class)
     {
     }
 

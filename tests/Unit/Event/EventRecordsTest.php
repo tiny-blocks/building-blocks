@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Event;
 
 use PHPUnit\Framework\TestCase;
+use Ramsey\Uuid\Uuid as RamseyUuid;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderPlaced;
+use Test\TinyBlocks\BuildingBlocks\Models\ParcelId;
+use Test\TinyBlocks\BuildingBlocks\Models\ParcelScanned;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
 use TinyBlocks\BuildingBlocks\Event\EventRecords;
@@ -95,6 +98,97 @@ final class EventRecordsTest extends TestCase
                     'occurredAt'       => '2026-02-17T10:30:00.000000+00:00',
                     'aggregateId'      => 'ord-1',
                     'aggregateType'    => 'Order',
+                    'aggregateVersion' => 1
+                ]
+            ],
+            json_decode($json, true)
+        );
+    }
+
+    public function testJsonSerializeWhenKeysAreDiscardedThenWritesAList(): void
+    {
+        /** @Given a collection carrying two records */
+        $records = EventRecords::createFrom(elements: [
+            EventRecord::from(
+                event: new OrderPlaced(item: 'book'),
+                aggregateId: new OrderId(value: 'ord-1'),
+                aggregateType: 'Order',
+                aggregateVersion: AggregateVersion::of(value: 1)
+            ),
+            EventRecord::from(
+                event: new OrderPlaced(item: 'pen'),
+                aggregateId: new OrderId(value: 'ord-1'),
+                aggregateType: 'Order',
+                aggregateVersion: AggregateVersion::of(value: 2)
+            )
+        ]);
+
+        /** @And only the second record, still with its key */
+        $latest = $records->slice(offset: 1);
+
+        /** @When writing it as its JSON representation without the keys */
+        $envelopes = $latest->discardingKeys()->jsonSerialize();
+
+        /** @Then the envelopes are numbered from zero */
+        self::assertSame([0], array_keys($envelopes));
+    }
+
+    public function testJsonSerializeWhenSeveralRecordsThenWritesThemInOrder(): void
+    {
+        /** @Given a collection carrying two records */
+        $records = EventRecords::createFrom(elements: [
+            EventRecord::from(
+                event: new OrderPlaced(item: 'book'),
+                aggregateId: new OrderId(value: 'ord-1'),
+                aggregateType: 'Order',
+                aggregateVersion: AggregateVersion::of(value: 1)
+            ),
+            EventRecord::from(
+                event: new OrderPlaced(item: 'pen'),
+                aggregateId: new OrderId(value: 'ord-1'),
+                aggregateType: 'Order',
+                aggregateVersion: AggregateVersion::of(value: 2)
+            )
+        ]);
+
+        /** @When writing it as its JSON representation */
+        $envelopes = $records->jsonSerialize();
+
+        /** @Then there is one envelope for each record, in the same order */
+        self::assertSame([1, 2], array_column($envelopes, 'aggregateVersion'));
+    }
+
+    public function testJsonSerializeWhenEventHoldsAForeignUuidThenWritesItsText(): void
+    {
+        /** @Given a UUID of another library */
+        $uuid = RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-000000000001');
+
+        /** @And a collection with an event and an aggregate identity that hold it */
+        $records = EventRecords::createFrom(elements: [
+            EventRecord::from(
+                event: new ParcelScanned(depot: 'north', parcel: $uuid),
+                aggregateId: new ParcelId(value: $uuid),
+                aggregateType: 'Parcel',
+                aggregateVersion: AggregateVersion::first(),
+                id: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000002'),
+                occurredAt: Utc::fromIso8601(value: '2026-02-17T10:30:00+00:00')
+            )
+        ]);
+
+        /** @When encoding it as JSON */
+        $json = (string)json_encode($records);
+
+        /** @Then the event and the aggregate identity have the text of the UUID */
+        self::assertSame(
+            [
+                [
+                    'id'               => '0190b9a4-7a2c-7000-8000-000000000002',
+                    'event'            => ['depot' => 'north', 'parcel' => '0190b9a4-7a2c-7000-8000-000000000001'],
+                    'revision'         => 1,
+                    'eventType'        => 'ParcelScanned',
+                    'occurredAt'       => '2026-02-17T10:30:00.000000+00:00',
+                    'aggregateId'      => ['value' => '0190b9a4-7a2c-7000-8000-000000000001'],
+                    'aggregateType'    => 'Parcel',
                     'aggregateVersion' => 1
                 ]
             ],

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\BuildingBlocks\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidUtc;
 use TinyBlocks\BuildingBlocks\Utc;
+use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Time\Instant;
 
 final class UtcTest extends TestCase
@@ -93,6 +95,28 @@ final class UtcTest extends TestCase
         Utc::fromIso8601(value: 'not-a-valid-instant');
     }
 
+    #[DataProvider('unreadableTexts')]
+    public function testReadByMapperWhenValueIsNotValidThenThrowsInvalidUtc(string $value): void
+    {
+        /** @Given a text that is not a moment */
+        /** @Then an exception indicating an invalid instant should be thrown */
+        $this->expectException(InvalidUtc::class);
+
+        /** @When the mapper reads a moment from it */
+        Mapper::create()->toObject(type: Utc::class, source: ['iso' => $value]);
+    }
+
+    #[DataProvider('unreadableTexts')]
+    public function testFromIso8601WhenMomentDoesNotExistThenThrowsInvalidUtc(string $value): void
+    {
+        /** @Given a text that has no moment */
+        /** @Then an exception indicating an invalid instant should be thrown */
+        $this->expectException(InvalidUtc::class);
+
+        /** @When creating a moment from it */
+        Utc::fromIso8601(value: $value);
+    }
+
     public function testFromIso8601WhenValueHasMicrosecondsThenKeepsThemInUtc(): void
     {
         /** @Given an ISO 8601 date-time string with microseconds and a non-UTC offset */
@@ -103,6 +127,30 @@ final class UtcTest extends TestCase
 
         /** @Then it is exposed in UTC with the microseconds kept */
         self::assertSame('2026-02-17T10:30:00.123456+00:00', $iso);
+    }
+
+    public function testFromIso8601WhenValueComesFromADatabaseThenReadsItAsUtc(): void
+    {
+        /** @Given a date and time as a database returns it, without an offset */
+        $value = '2026-02-17 10:30:00.123456';
+
+        /** @When a moment is created from it and read back */
+        $iso = Utc::fromIso8601(value: $value)->toIso8601();
+
+        /** @Then it is the same date and time in UTC */
+        self::assertSame('2026-02-17T10:30:00.123456+00:00', $iso);
+    }
+
+    public function testReadByMapperWhenValueHasAnOffsetThenEqualsTheSameMoment(): void
+    {
+        /** @Given a source with a moment written with an offset */
+        $source = ['iso' => '2026-02-17T07:30:00.123456-03:00'];
+
+        /** @When the mapper reads a moment from it */
+        $utc = Mapper::create()->toObject(type: Utc::class, source: $source);
+
+        /** @Then it is equal to the same moment written in UTC */
+        self::assertEquals(Utc::fromIso8601(value: '2026-02-17T10:30:00.123456+00:00'), $utc);
     }
 
     public function testToInstantWhenUtcHasMicrosecondsThenReturnsTheSameMoment(): void
@@ -132,6 +180,16 @@ final class UtcTest extends TestCase
         self::assertFalse($areEqual);
     }
 
+    public function testFromIso8601WhenValueHasUnprintableBytesThenMessageIsPrintable(): void
+    {
+        /** @Then an exception whose message escapes the unprintable bytes should be thrown */
+        $this->expectException(InvalidUtc::class);
+        $this->expectExceptionMessage('Value <a\\000\\033\\n\\177\\377b> is not a valid ISO 8601 instant.');
+
+        /** @When creating a moment from a text with control characters and an invalid byte */
+        Utc::fromIso8601(value: "a\0\e\n\x7F\xFFb");
+    }
+
     public function testFromIso8601WhenValueHasNoFractionalSecondThenExposesZeroMicroseconds(): void
     {
         /** @Given an ISO 8601 date-time string without sub-second precision */
@@ -142,5 +200,15 @@ final class UtcTest extends TestCase
 
         /** @Then it is exposed in UTC with microsecond precision */
         self::assertSame('2026-02-17T10:30:00.000000+00:00', $iso);
+    }
+
+    public static function unreadableTexts(): array
+    {
+        return [
+            'garbage'             => ['garbage'],
+            'NUL byte'            => ["2026-02-17T10:30:00+00:00\0"],
+            'offset out of range' => ['2026-02-17T10:30:00+99:99'],
+            'year out of range'   => ['9999-12-31T23:59:59.999999-14:00']
+        ];
     }
 }

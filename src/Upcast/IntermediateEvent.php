@@ -6,11 +6,16 @@ namespace TinyBlocks\BuildingBlocks\Upcast;
 
 use TinyBlocks\BuildingBlocks\Event\EventType;
 use TinyBlocks\BuildingBlocks\Event\Revision;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Mapper\Mappable;
 use TinyBlocks\Mapper\MappableBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
+/**
+ * A stored event on its way through the upcasters, with its payload still serialized.
+ */
+#[Factory(method: 'from')]
 final readonly class IntermediateEvent implements ValueObject, Mappable
 {
     use ValueObjectBehavior;
@@ -34,18 +39,6 @@ final readonly class IntermediateEvent implements ValueObject, Mappable
     public static function from(EventType $type, Revision $revision, array $serializedEvent): IntermediateEvent
     {
         return new IntermediateEvent(type: $type, revision: $revision, serializedEvent: $serializedEvent);
-    }
-
-    public function equals(ValueObject $other): bool
-    {
-        if ($other::class !== static::class) {
-            return false;
-        }
-
-        /** @var IntermediateEvent $other */
-        return $this->type->equals(other: $other->type)
-            && $this->revision->equals(other: $other->revision)
-            && $this->serializedEvent === $other->serializedEvent;
     }
 
     /**

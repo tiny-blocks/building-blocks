@@ -16,7 +16,7 @@ use TinyBlocks\BuildingBlocks\Exceptions\MissingIdentityProperty;
  * at-least-once to external consumers. After persisting the aggregate state, the repository drains the
  * recorded-events buffer with <code>pullEvents()</code>, which returns the events and clears the buffer, so a
  * second save of the same instance does not re-emit the events already drained. <code>peekEvents()</code> is the
- * non-destructive counterpart: it returns a fresh copy for inspection and leaves the buffer untouched.</p>
+ * non-destructive counterpart: it returns the events for inspection and leaves the buffer untouched.</p>
  *
  * <p>An instance models a single unit of work. Once its events have been drained and persisted, reload from
  * the repository before operating on the same logical aggregate again rather than reusing the drained
@@ -67,6 +67,9 @@ interface EventualAggregateRoot extends AggregateRoot
      * <code>Fully\Qualified\Class::name</code>. The completeness check of {@see reconstituteStrict()} names it the
      * same way.</p>
      *
+     * <p>The set hooks of the properties run, in the order of the keys, so a hook must accept a value that was
+     * already stored.</p>
+     *
      * <p>Aggregates may override this factory to customize the hydration. The override keeps the declared
      * parameter names, because {@see reconstituteStrict()} calls it with named arguments
      * (<code>identity:</code>, <code>aggregateState:</code>, <code>aggregateVersion:</code>) and a renamed
@@ -88,13 +91,11 @@ interface EventualAggregateRoot extends AggregateRoot
     ): static;
 
     /**
-     * Returns a fresh copy of the recorded events without clearing the buffer.
+     * Returns the recorded events without clearing the buffer.
      *
-     * <p>A non-destructive read. The returned collection is a copy, so external mutation does not leak
-     * into the aggregate's internal buffer, and the buffer is left intact for a later {@see pullEvents()} to
-     * drain.</p>
+     * <p>The collection is immutable, and the buffer is left intact for a later {@see pullEvents()} to drain.</p>
      *
-     * @return EventRecords A copy of the recorded events, safe to iterate and mutate.
+     * @return EventRecords The recorded events, in the order they were recorded.
      */
     public function peekEvents(): EventRecords;
 

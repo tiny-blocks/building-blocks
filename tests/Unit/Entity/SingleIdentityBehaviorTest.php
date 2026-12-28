@@ -8,6 +8,8 @@ use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\BuildingBlocks\Models\CouponCode;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
 use Test\TinyBlocks\BuildingBlocks\Models\VoucherCode;
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentityBehavior;
 
 final class SingleIdentityBehaviorTest extends TestCase
 {
@@ -63,6 +65,22 @@ final class SingleIdentityBehaviorTest extends TestCase
 
         /** @Then they are not equal */
         self::assertFalse($areEqual);
+    }
+
+    public function testIdentityValueWhenIdentityHasNoValueThenReturnsNull(): void
+    {
+        /** @Given an identity whose property was never assigned */
+        $identity = new class implements SingleIdentity {
+            use SingleIdentityBehavior;
+
+            public string $value;
+        };
+
+        /** @When retrieving the identity value */
+        $identityValue = $identity->identityValue();
+
+        /** @Then it is null */
+        self::assertNull($identityValue);
     }
 
     public function testIdentityValueWhenParentDeclaresPrivateFieldThenReturnsIt(): void

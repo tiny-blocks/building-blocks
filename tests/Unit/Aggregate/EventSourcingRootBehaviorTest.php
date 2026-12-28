@@ -5,20 +5,35 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Aggregate;
 
 use DomainException;
-use LogicException;
 use PHPUnit\Framework\TestCase;
+use Test\TinyBlocks\BuildingBlocks\Models\BonusGranted;
 use Test\TinyBlocks\BuildingBlocks\Models\Cart;
 use Test\TinyBlocks\BuildingBlocks\Models\CartId;
 use Test\TinyBlocks\BuildingBlocks\Models\CartWithoutHandler;
+use Test\TinyBlocks\BuildingBlocks\Models\CharityRaffle;
+use Test\TinyBlocks\BuildingBlocks\Models\ConcertTicket;
 use Test\TinyBlocks\BuildingBlocks\Models\ExplicitCart;
+use Test\TinyBlocks\BuildingBlocks\Models\HouseDoorbell;
+use Test\TinyBlocks\BuildingBlocks\Models\LoyaltyCard;
+use Test\TinyBlocks\BuildingBlocks\Models\LoyaltyCardId;
 use Test\TinyBlocks\BuildingBlocks\Models\Order;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderPlaced;
+use Test\TinyBlocks\BuildingBlocks\Models\PointsEarned;
 use Test\TinyBlocks\BuildingBlocks\Models\ProductAdded;
+use Test\TinyBlocks\BuildingBlocks\Models\Seminar;
+use Test\TinyBlocks\BuildingBlocks\Models\TicketId;
+use Test\TinyBlocks\BuildingBlocks\Models\Turnstile;
+use Test\TinyBlocks\BuildingBlocks\Models\TurnstileId;
+use Test\TinyBlocks\BuildingBlocks\Models\Voucher;
 use Test\TinyBlocks\BuildingBlocks\Models\Wallet;
 use Test\TinyBlocks\BuildingBlocks\Models\WalletId;
+use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
+use TinyBlocks\BuildingBlocks\Exceptions\EventHandlerMethodNotFound;
+use TinyBlocks\BuildingBlocks\Exceptions\EventRecordedByHandler;
 use TinyBlocks\BuildingBlocks\Exceptions\EventStreamOutOfOrder;
+use TinyBlocks\BuildingBlocks\Exceptions\NoEventHandlerRegistered;
 use TinyBlocks\BuildingBlocks\Exceptions\SnapshotIdentityMismatch;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 use TinyBlocks\BuildingBlocks\Utc;
@@ -74,8 +89,8 @@ final class EventSourcingRootBehaviorTest extends TestCase
         /** @And an OrderPlaced record from a foreign aggregate */
         $orderRecords = Order::place(item: 'book', orderId: new OrderId(value: 'ord-err'))->peekEvents();
 
-        /** @Then a LogicException naming the unregistered event should be thrown */
-        $this->expectException(LogicException::class);
+        /** @Then an exception naming the unregistered event is thrown */
+        $this->expectException(NoEventHandlerRegistered::class);
         $this->expectExceptionMessage(
             sprintf(
                 'No handler registered for event <%s> in aggregate <%s>.',
@@ -294,8 +309,8 @@ final class EventSourcingRootBehaviorTest extends TestCase
         /** @And a cart with one product added */
         $original = Cart::withProducts(count: 1, cartId: $cartId);
 
-        /** @Then a LogicException pointing to the missing handler should be thrown */
-        $this->expectException(LogicException::class);
+        /** @Then an exception pointing to the missing handler is thrown */
+        $this->expectException(EventHandlerMethodNotFound::class);
         $this->expectExceptionMessage(
             sprintf(
                 'Handler method <whenProductAdded> not found in aggregate <%s>.',
@@ -334,6 +349,29 @@ final class EventSourcingRootBehaviorTest extends TestCase
         self::assertSame(2, $reconstituted->aggregateVersion()->value);
     }
 
+    public function testReconstituteWhenHandlerRecordsEventThenLeavesItPending(): void
+    {
+        /** @Given a loyalty card identity */
+        $cardId = new LoyaltyCardId(value: 'card-1');
+
+        /** @And a stored record whose handler records a bonus */
+        $record = EventRecord::from(
+            event: new PointsEarned(points: 100),
+            aggregateId: $cardId,
+            aggregateType: 'LoyaltyCard',
+            aggregateVersion: AggregateVersion::of(value: 7)
+        );
+
+        /** @When reconstituting the card from it */
+        $card = LoyaltyCard::reconstitute(records: [$record], identity: $cardId);
+
+        /** @Then the card is at the version of the record */
+        self::assertSame(7, $card->aggregateVersion()->value);
+
+        /** @And the bonus waits in the buffer */
+        self::assertInstanceOf(BonusGranted::class, $card->peekEvents()->first()->event);
+    }
+
     public function testReconstituteWithEmptyStreamYieldsInitialAggregateVersion(): void
     {
         /** @Given a cart identity and no events */
@@ -365,6 +403,24 @@ final class EventSourcingRootBehaviorTest extends TestCase
 
         /** @Then the aggregate version matches the snapshot's */
         self::assertSame(1, $reconstituted->aggregateVersion()->value);
+    }
+
+    public function testReconstituteWhenConcreteClassHasPrivateHandlerThenAppliesIt(): void
+    {
+        /** @Given a ticket identity */
+        $ticketId = new TicketId(value: 'ticket-1');
+
+        /** @And a ticket whose members are private under an abstract base class */
+        $original = ConcertTicket::blank(identity: $ticketId);
+
+        /** @And its issue */
+        $original->issue();
+
+        /** @When reconstituting it from its records */
+        $ticket = ConcertTicket::reconstitute(records: $original->peekEvents(), identity: $ticketId);
+
+        /** @Then the private handler ran */
+        self::assertSame('TicketIssued', $ticket->status());
     }
 
     public function testDomainOperationWhenHandlerReadsVersionThenSeesThePreviousOne(): void
@@ -427,6 +483,47 @@ final class EventSourcingRootBehaviorTest extends TestCase
 
         /** @When reconstituting from a stream that carries the event twice */
         Cart::reconstitute(records: $records->merge(other: $records), identity: $cartId);
+    }
+
+    public function testReconstituteWhenHandlersAreRegisteredThenEndsAtTheLastVersion(): void
+    {
+        /** @Given a cart identity */
+        $cartId = new CartId(value: 'cart-registered');
+
+        /** @And a cart with registered handlers */
+        $original = ExplicitCart::blank(identity: $cartId);
+
+        /** @And a first product */
+        $original->addProduct(productId: 'prod-1');
+
+        /** @And a second product */
+        $original->addProduct(productId: 'prod-2');
+
+        /** @When reconstituting from its records */
+        $cart = ExplicitCart::reconstitute(records: $original->peekEvents(), identity: $cartId);
+
+        /** @Then the aggregate version is the one of the last record */
+        self::assertSame(2, $cart->aggregateVersion()->value);
+    }
+
+    public function testDomainOperationWhenHandlerPullsEventsThenOnlyItsOwnEventIsLeft(): void
+    {
+        /** @Given a loyalty card */
+        $card = LoyaltyCard::blank(identity: new LoyaltyCardId(value: 'card-1'));
+
+        /** @And a purchase */
+        $card->earn(points: 10);
+
+        /** @When closing the card, whose handler pulls the recorded events */
+        $card->close();
+
+        /** @Then the closing event is recorded with the second version */
+        self::assertSame(
+            [2],
+            $card->peekEvents()
+                ->map(transformations: static fn(EventRecord $record): int => $record->aggregateVersion->value)
+                ->toArray()
+        );
     }
 
     public function testReconstituteWhenStreamIsReversedThenThrowsEventStreamOutOfOrder(): void
@@ -518,6 +615,62 @@ final class EventSourcingRootBehaviorTest extends TestCase
         Cart::reconstitute(records: $cart->peekEvents(), identity: $cartId, snapshot: $snapshot);
     }
 
+    public function testDomainOperationWhenHandlerIsAPrivateMethodNamedInTheMapThenAppliesIt(): void
+    {
+        /** @Given a doorbell whose base class maps the event to the name of its own private method */
+        $doorbell = HouseDoorbell::blank(identity: new TicketId(value: 'door-1'));
+
+        /** @When ringing it */
+        $doorbell->ring();
+
+        /** @Then the private method ran */
+        self::assertSame(1, $doorbell->rings());
+    }
+
+    public function testReconstituteWhenApplySnapshotRenamesTheParameterThenRestoresTheState(): void
+    {
+        /** @Given a snapshot of a seminar, whose applySnapshot names its parameter in another way */
+        $snapshot = Snapshot::restore(
+            aggregateType: 'Seminar',
+            createdAt: Utc::now(),
+            aggregateId: 'seminar-1',
+            aggregateState: ['seats' => 3],
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @When reconstituting it from the snapshot */
+        $seminar = Seminar::reconstitute(
+            records: [],
+            identity: new TicketId(value: 'seminar-1'),
+            snapshot: $snapshot
+        );
+
+        /** @Then the state is restored */
+        self::assertSame(3, $seminar->seats());
+    }
+
+    public function testDomainOperationWhenHandlerRecordsEventThenThrowsEventRecordedByHandler(): void
+    {
+        /** @Given a loyalty card whose handler records a bonus for a hundred points */
+        $card = LoyaltyCard::blank(identity: new LoyaltyCardId(value: 'card-1'));
+
+        /** @And a purchase that gives no bonus */
+        $card->earn(points: 10);
+
+        /** @Then an exception naming the event and the aggregate is thrown */
+        $this->expectException(EventRecordedByHandler::class);
+        $this->expectExceptionMessage(
+            sprintf(
+                'The handler of event <%s> records another event in aggregate <%s>.',
+                PointsEarned::class,
+                LoyaltyCard::class
+            )
+        );
+
+        /** @When earning the points that give the bonus */
+        $card->earn(points: 100);
+    }
+
     public function testReconstituteCombinedWithSnapshotAndLaterEventsAdvancesAggregateVersion(): void
     {
         /** @Given a cart identity */
@@ -549,6 +702,48 @@ final class EventSourcingRootBehaviorTest extends TestCase
         self::assertSame(2, $reconstituted->aggregateVersion()->value);
     }
 
+    public function testReconstituteWhenHandlersDependOnTheStateThenEachEventUsesTheCurrentOnes(): void
+    {
+        /** @Given a turnstile identity */
+        $turnstileId = new TurnstileId(value: 'gate-1');
+
+        /** @And a turnstile whose handlers change when it is unlocked */
+        $original = Turnstile::blank(identity: $turnstileId);
+
+        /** @And a push that it refuses while it is locked */
+        $original->push();
+
+        /** @And a coin that unlocks it */
+        $original->insertCoin();
+
+        /** @And a push that lets a person in */
+        $original->push();
+
+        /** @When reconstituting it from its records */
+        $turnstile = Turnstile::reconstitute(records: $original->peekEvents(), identity: $turnstileId);
+
+        /** @Then each push had the outcome that it had when it was recorded */
+        self::assertSame(['refused', 'unlocked', 'entered'], $turnstile->history());
+    }
+
+    public function testReconstituteWhenBaseAndChildHavePrivateHandlersThenTheOneOfTheTraitUserRuns(): void
+    {
+        /** @Given a raffle identity */
+        $raffleId = new TicketId(value: 'raffle-1');
+
+        /** @And a raffle that declares the same private handler as the base class that uses the trait */
+        $original = CharityRaffle::blank(identity: $raffleId);
+
+        /** @And an entry */
+        $original->enter();
+
+        /** @When reconstituting it from its records */
+        $raffle = CharityRaffle::reconstitute(records: $original->peekEvents(), identity: $raffleId);
+
+        /** @Then the handler of the base class ran */
+        self::assertSame(['base'], $raffle->entries());
+    }
+
     public function testDomainOperationWhenEventCarriesOccurrenceInstantThenRecordCarriesThatInstant(): void
     {
         /** @Given a blank cart */
@@ -564,6 +759,27 @@ final class EventSourcingRootBehaviorTest extends TestCase
         self::assertSame($addedAt, $cart->peekEvents()->first()->occurredAt);
     }
 
+    public function testDomainOperationWhenReconstitutedWithRegisteredHandlersThenTakesTheNextVersion(): void
+    {
+        /** @Given a cart identity */
+        $cartId = new CartId(value: 'cart-registered-next');
+
+        /** @And a cart with registered handlers */
+        $original = ExplicitCart::blank(identity: $cartId);
+
+        /** @And one product */
+        $original->addProduct(productId: 'prod-1');
+
+        /** @And the cart reconstituted from its records */
+        $cart = ExplicitCart::reconstitute(records: $original->peekEvents(), identity: $cartId);
+
+        /** @When adding another product */
+        $cart->addProduct(productId: 'prod-2');
+
+        /** @Then its record has the following version */
+        self::assertSame(2, $cart->peekEvents()->first()->aggregateVersion->value);
+    }
+
     public function testReconstituteWhenSnapshotIsFromAnotherIdentityThenThrowsSnapshotIdentityMismatch(): void
     {
         /** @Given a snapshot of a cart */
@@ -577,5 +793,20 @@ final class EventSourcingRootBehaviorTest extends TestCase
 
         /** @When reconstituting another cart from it */
         Cart::reconstitute(records: [], identity: new CartId(value: 'cart-b'), snapshot: $snapshot);
+    }
+
+    public function testDomainOperationWhenAggregateHasMethodsNamedAsTheRecordingStepsThenRecordsTheEvent(): void
+    {
+        /** @Given a voucher with its own applyEvent, buildEventRecord, and appendRecordedEvent */
+        $voucher = Voucher::blank(identity: new TicketId(value: 'voucher-1'));
+
+        /** @When issuing it */
+        $voucher->issue();
+
+        /** @Then the event is applied */
+        self::assertSame('issued', $voucher->status());
+
+        /** @And it is recorded */
+        self::assertSame(1, $voucher->peekEvents()->count());
     }
 }

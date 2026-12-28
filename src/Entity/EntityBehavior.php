@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace TinyBlocks\BuildingBlocks\Entity;
 
 use TinyBlocks\BuildingBlocks\Exceptions\MissingIdentityProperty;
+use TinyBlocks\BuildingBlocks\Internal\IdentityProperty;
 
 trait EntityBehavior
 {
     public function identity(): Identity
     {
+        $name = $this->identityName();
+
         /** @var Identity $identity */
-        $identity = $this->{$this->identityName()};
+        $identity = (
+            $this->{$name}
+            ?? IdentityProperty::named(name: $name, class: static::class, viewer: self::class)->valueOf(entity: $this)
+        );
 
         return $identity;
     }
@@ -34,7 +40,7 @@ trait EntityBehavior
 
     public function identityEquals(Identity $other): bool
     {
-        return $this->identity()->equals(other: $other);
+        return $this->identity()->equals($other);
     }
 
     public function sameIdentityOf(Entity $other): bool

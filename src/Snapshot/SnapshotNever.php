@@ -6,6 +6,9 @@ namespace TinyBlocks\BuildingBlocks\Snapshot;
 
 use TinyBlocks\BuildingBlocks\Aggregate\EventSourcingRoot;
 
+/**
+ * Takes no snapshot, for aggregates whose stream stays short.
+ */
 final readonly class SnapshotNever implements SnapshotCondition
 {
     private function __construct()

@@ -6,6 +6,9 @@ namespace TinyBlocks\BuildingBlocks\Exceptions;
 
 use InvalidArgumentException;
 
+/**
+ * Raised when the number of events between two snapshots is below 1.
+ */
 final class InvalidSnapshotCount extends InvalidArgumentException
 {
     public function __construct(public readonly int $count)

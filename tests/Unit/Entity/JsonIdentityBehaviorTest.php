@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Entity;
 
 use PHPUnit\Framework\TestCase;
+use Ramsey\Uuid\Uuid as RamseyUuid;
+use Test\TinyBlocks\BuildingBlocks\Models\ParcelId;
 use Test\TinyBlocks\BuildingBlocks\Models\VersionedMembershipId;
 use Test\TinyBlocks\BuildingBlocks\Models\WalletId;
 use TinyBlocks\BuildingBlocks\Uuid;
@@ -33,5 +35,20 @@ final class JsonIdentityBehaviorTest extends TestCase
 
         /** @Then every field is written, keyed by its name */
         self::assertEquals(['tenantId' => 'acme', 'aggregateVersion' => 3], json_decode($json, true));
+    }
+
+    public function testJsonSerializeWhenIdentityHoldsAForeignUuidThenWritesItsText(): void
+    {
+        /** @Given a UUID of another library */
+        $uuid = RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-000000000001');
+
+        /** @And its fields already asked for, which leaves raw bytes inside it */
+        $uuid->getFields();
+
+        /** @When encoding an identity that holds it as JSON */
+        $json = json_encode(new ParcelId(value: $uuid));
+
+        /** @Then the UUID is written as its text */
+        self::assertSame('{"value":"0190b9a4-7a2c-7000-8000-000000000001"}', $json);
     }
 }

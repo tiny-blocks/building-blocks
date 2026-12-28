@@ -32,16 +32,16 @@
     },
     "require": {
         "php": "^8.5",
-        "ramsey/uuid": "^4.9",
-        "tiny-blocks/collection": "^2.6",
-        "tiny-blocks/mapper": "^3.2",
-        "tiny-blocks/time": "^2.7",
+        "ramsey/uuid": "^4.10",
+        "tiny-blocks/collection": "^2.8",
+        "tiny-blocks/mapper": "^3.5",
+        "tiny-blocks/time": "^2.11",
         "tiny-blocks/value-object": "^5.1"
     },
     "require-dev": {
         "ergebnis/composer-normalize": "^2.54",
         "infection/infection": "^0.35",
-        "phpstan/phpstan": "^2.3",
+        "phpstan/phpstan": "^2.4",
         "phpunit/phpunit": "^13.4",
         "slevomat/coding-standard": "^8.31",
         "squizlabs/php_codesniffer": "^4.0",

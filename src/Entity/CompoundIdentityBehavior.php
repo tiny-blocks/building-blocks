@@ -13,6 +13,9 @@ trait CompoundIdentityBehavior
 
     public function identityValue(): mixed
     {
-        return [...get_object_vars($this), ...HiddenProperties::from(target: $this, viewer: self::class)->values()];
+        return [
+            ...get_object_vars($this),
+            ...HiddenProperties::of(class: static::class, viewer: self::class)->valuesOf(target: $this)
+        ];
     }
 }

@@ -9,6 +9,10 @@ use Test\TinyBlocks\BuildingBlocks\Models\Cart;
 use Test\TinyBlocks\BuildingBlocks\Models\CartId;
 use Test\TinyBlocks\BuildingBlocks\Models\Order;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
+use Test\TinyBlocks\BuildingBlocks\Models\Shipment;
+use Test\TinyBlocks\BuildingBlocks\Models\ShipmentId;
+use Test\TinyBlocks\BuildingBlocks\Models\Turnstile;
+use Test\TinyBlocks\BuildingBlocks\Models\TurnstileId;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 
 final class AggregateRootBehaviorTest extends TestCase
@@ -104,6 +108,18 @@ final class AggregateRootBehaviorTest extends TestCase
         self::assertTrue($order->peekEvents()->isEmpty());
     }
 
+    public function testLoadedVersionWhenAggregateIsNewThenReturnsZero(): void
+    {
+        /** @Given an order that was never stored */
+        $order = Order::place(item: 'pen', orderId: new OrderId(value: 'ord-1'));
+
+        /** @When retrieving the version it was loaded with */
+        $loadedVersion = $order->loadedVersion();
+
+        /** @Then it is zero */
+        self::assertSame(0, $loadedVersion->value);
+    }
+
     public function testReconstitutedAggregateVersionMatchesPersistedValue(): void
     {
         /** @Given an Order reconstituted with a persisted aggregate version of 5 */
@@ -118,5 +134,90 @@ final class AggregateRootBehaviorTest extends TestCase
 
         /** @Then it matches the persisted value */
         self::assertSame(5, $aggregateVersion->value);
+    }
+
+    public function testLoadedVersionWhenEventsWerePulledThenReturnsTheCurrentVersion(): void
+    {
+        /** @Given a new order with one event */
+        $order = Order::place(item: 'pen', orderId: new OrderId(value: 'ord-1'));
+
+        /** @And its events pulled by a save */
+        $order->pullEvents();
+
+        /** @When retrieving the version it was loaded with */
+        $loadedVersion = $order->loadedVersion();
+
+        /** @Then it is the version that was saved */
+        self::assertSame(1, $loadedVersion->value);
+    }
+
+    public function testAggregateTypeWhenOutboxAggregateOverridesItThenRecordCarriesIt(): void
+    {
+        /** @Given a shipment whose type does not depend on its class name */
+        $shipment = Shipment::dispatch(id: new ShipmentId(value: 'shp-1'));
+
+        /** @When inspecting its recorded event */
+        $record = $shipment->peekEvents()->first();
+
+        /** @Then the record carries the overridden type */
+        self::assertSame('Delivery', $record->aggregateType);
+    }
+
+    public function testAggregateTypeWhenEventSourcedAggregateOverridesItThenRecordCarriesIt(): void
+    {
+        /** @Given a turnstile whose type does not depend on its class name */
+        $turnstile = Turnstile::blank(identity: new TurnstileId(value: 'gate-1'));
+
+        /** @And a push */
+        $turnstile->push();
+
+        /** @When inspecting its recorded event */
+        $record = $turnstile->peekEvents()->first();
+
+        /** @Then the record carries the overridden type */
+        self::assertSame('Gate', $record->aggregateType);
+    }
+
+    public function testLoadedVersionWhenEventSourcedAggregateRecordsEventThenReturnsTheReplayedOne(): void
+    {
+        /** @Given a cart identity */
+        $cartId = new CartId(value: 'cart-1');
+
+        /** @And a cart rebuilt from two records */
+        $cart = Cart::reconstitute(
+            records: Cart::withProducts(count: 2, cartId: $cartId)->peekEvents(),
+            identity: $cartId
+        );
+
+        /** @And another product */
+        $cart->addProduct(productId: 'prod-3');
+
+        /** @When retrieving the version it was loaded with */
+        $loadedVersion = $cart->loadedVersion();
+
+        /** @Then it is the version of the last replayed record */
+        self::assertSame(2, $loadedVersion->value);
+    }
+
+    public function testLoadedVersionWhenReconstitutedAggregateRecordsEventsThenReturnsTheStoredOne(): void
+    {
+        /** @Given an order loaded at version 7 */
+        $order = Order::reconstitutePartial(
+            identity: new OrderId(value: 'ord-1'),
+            aggregateState: [],
+            aggregateVersion: AggregateVersion::of(value: 7)
+        );
+
+        /** @And a first shipping */
+        $order->ship(carrier: 'DHL');
+
+        /** @And a second shipping */
+        $order->ship(carrier: 'UPS');
+
+        /** @When retrieving the version it was loaded with */
+        $loadedVersion = $order->loadedVersion();
+
+        /** @Then it is still the version that was stored */
+        self::assertSame(7, $loadedVersion->value);
     }
 }

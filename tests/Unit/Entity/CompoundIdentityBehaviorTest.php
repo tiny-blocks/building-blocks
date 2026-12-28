@@ -7,6 +7,7 @@ namespace Test\TinyBlocks\BuildingBlocks\Unit\Entity;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentId;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentSlot;
+use Test\TinyBlocks\BuildingBlocks\Models\RegionalMembershipId;
 use Test\TinyBlocks\BuildingBlocks\Models\VersionedMembershipId;
 use TinyBlocks\BuildingBlocks\Event\Revision;
 
@@ -157,5 +158,17 @@ final class CompoundIdentityBehaviorTest extends TestCase
 
         /** @Then they are considered equal */
         self::assertTrue($areEqual);
+    }
+
+    public function testIdentityValueWhenSubclassDeclaresPrivateFieldsThenIncludesThemAll(): void
+    {
+        /** @Given an identity whose subclass declares two private fields */
+        $membershipId = new RegionalMembershipId(region: 'SP', country: 'BR', tenantId: 'acme');
+
+        /** @When retrieving the identity value */
+        $identityValue = $membershipId->identityValue();
+
+        /** @Then every field is part of it */
+        self::assertSame(['tenantId' => 'acme', 'region' => 'SP', 'country' => 'BR'], $identityValue);
     }
 }

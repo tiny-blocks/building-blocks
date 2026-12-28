@@ -8,9 +8,14 @@ use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidAggregateVersion;
 use TinyBlocks\BuildingBlocks\Ordinal;
 use TinyBlocks\BuildingBlocks\OrdinalBehavior;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
+/**
+ * The number of the last event of an aggregate, used to detect concurrent writes.
+ */
+#[Factory(method: 'of')]
 final readonly class AggregateVersion implements ValueObject, Ordinal, JsonSerializable
 {
     use ValueObjectBehavior;

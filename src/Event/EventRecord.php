@@ -11,6 +11,9 @@ use TinyBlocks\BuildingBlocks\Uuid;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
+/**
+ * The envelope of a domain event, with its id, its moment, and the version of the aggregate that recorded it.
+ */
 final readonly class EventRecord implements ValueObject
 {
     use ValueObjectBehavior;

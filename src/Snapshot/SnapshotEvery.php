@@ -7,6 +7,9 @@ namespace TinyBlocks\BuildingBlocks\Snapshot;
 use TinyBlocks\BuildingBlocks\Aggregate\EventSourcingRoot;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidSnapshotCount;
 
+/**
+ * Takes a snapshot each time the version of the aggregate reaches a multiple of a number of events.
+ */
 final readonly class SnapshotEvery implements SnapshotCondition
 {
     private function __construct(private int $count)

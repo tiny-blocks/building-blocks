@@ -6,6 +6,9 @@ namespace TinyBlocks\BuildingBlocks\Exceptions;
 
 use RuntimeException;
 
+/**
+ * Raised when the state given to rebuild an aggregate leaves a property without a value.
+ */
 final class IncompleteAggregateState extends RuntimeException
 {
     public function __construct(public readonly string $className, public readonly array $propertyNames)

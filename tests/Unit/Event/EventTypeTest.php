@@ -14,6 +14,7 @@ use TinyBlocks\BuildingBlocks\Event\EventType;
 use TinyBlocks\BuildingBlocks\Event\IntegrationEvent;
 use TinyBlocks\BuildingBlocks\Event\IntegrationEventBehavior;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
+use TinyBlocks\Mapper\Mapper;
 
 final class EventTypeTest extends TestCase
 {
@@ -134,6 +135,16 @@ final class EventTypeTest extends TestCase
         EventType::fromIntegrationEvent(event: $event);
     }
 
+    public function testFromStringWhenValueHasUnprintableBytesThenMessageIsPrintable(): void
+    {
+        /** @Then an exception whose message escapes the unprintable bytes should be thrown */
+        $this->expectException(InvalidEventType::class);
+        $this->expectExceptionMessage('Event type <a\\000\\033\\n\\177\\377b> does not match the required pattern');
+
+        /** @When creating an event type from a text with control characters and an invalid byte */
+        EventType::fromString(value: "a\0\e\n\x7F\xFFb");
+    }
+
     public function testFromIntegrationEventUsesTheShortClassNameOfTheIntegrationEvent(): void
     {
         /** @Given an integration event instance */
@@ -144,6 +155,15 @@ final class EventTypeTest extends TestCase
 
         /** @Then the value matches the short class name */
         self::assertSame('PaymentConfirmed', $eventType->value);
+    }
+
+    public function testReadByMapperWhenValueDoesNotMatchPatternThenThrowsInvalidEventType(): void
+    {
+        /** @Then an exception indicating an invalid event type should be thrown */
+        $this->expectException(InvalidEventType::class);
+
+        /** @When the mapper reads an event type from a name out of the pattern */
+        Mapper::create()->toObject(type: EventType::class, source: ['value' => 'drop table']);
     }
 
     public static function invalidPatterns(): array

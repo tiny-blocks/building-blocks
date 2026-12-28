@@ -53,8 +53,9 @@ interface AggregateRoot extends Entity
      * Returns the aggregate's current version.
      *
      * <p>The initial value is <code>0</code>. The first recorded event increments it to <code>1</code>,
-     * and each subsequent event advances it by one. Persistence adapters compare the stored value against
-     * the in-memory one to detect concurrent modifications.</p>
+     * and each subsequent event advances it by one. After a command it is already the version to store. To
+     * detect concurrent modifications, persistence adapters compare the stored value against the one the
+     * aggregate was loaded with, which {@see AggregateRootBehavior::loadedVersion()} returns.</p>
      *
      * @return AggregateVersion The current aggregate version.
      */

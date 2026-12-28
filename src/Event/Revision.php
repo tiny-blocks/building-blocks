@@ -8,9 +8,14 @@ use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidRevision;
 use TinyBlocks\BuildingBlocks\Ordinal;
 use TinyBlocks\BuildingBlocks\OrdinalBehavior;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
+/**
+ * The version of the fields of an event, which starts at 1.
+ */
+#[Factory(method: 'of')]
 final readonly class Revision implements ValueObject, Ordinal, JsonSerializable
 {
     use ValueObjectBehavior;
