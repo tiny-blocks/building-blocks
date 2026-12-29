@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Event;
 
 use PHPUnit\Framework\TestCase;
-use Ramsey\Uuid\Uuid as RamseyUuid;
 use Test\TinyBlocks\BuildingBlocks\Models\Category;
 use Test\TinyBlocks\BuildingBlocks\Models\CategoryMoved;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
@@ -16,19 +15,21 @@ use Test\TinyBlocks\BuildingBlocks\Models\TicketId;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
 use TinyBlocks\BuildingBlocks\Utc;
-use TinyBlocks\BuildingBlocks\Uuid;
 use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Time\Instant;
 use TinyBlocks\Time\Period;
+use TinyBlocks\Uuid\AnyUuid;
+use TinyBlocks\Uuid\UuidV7;
+use TinyBlocks\Uuid\Version;
 
 final class EventRecordTest extends TestCase
 {
     public function testEventRecordExposesEveryField(): void
     {
         /** @Given an event identifier */
-        $id = Uuid::generateV7();
+        $id = UuidV7::generate();
 
         /** @And an aggregate identity */
         $orderId = new OrderId(value: 'ord-1');
@@ -66,7 +67,7 @@ final class EventRecordTest extends TestCase
     public function testFromFactoryUsesProvidedOptionalFields(): void
     {
         /** @Given an explicit identifier */
-        $id = Uuid::generateV7();
+        $id = UuidV7::generate();
 
         /** @And an aggregate identity */
         $orderId = new OrderId(value: 'ord-of-2');
@@ -126,7 +127,7 @@ final class EventRecordTest extends TestCase
     public function testEqualsReturnsTrueForRecordsBuiltFromEqualValues(): void
     {
         /** @Given an event identifier */
-        $id = Uuid::generateV7();
+        $id = UuidV7::generate();
 
         /** @And an aggregate identity */
         $orderId = new OrderId(value: 'ord-1');
@@ -181,7 +182,7 @@ final class EventRecordTest extends TestCase
         );
 
         /** @Then the version of its identifier is 7 */
-        self::assertSame(7, RamseyUuid::fromString(uuid: $record->id->toString())->getVersion());
+        self::assertSame(Version::V7, AnyUuid::fromString(value: $record->id->toString())->version());
     }
 
     public function testFromWhenNoInstantIsGivenThenStampsTheCurrentMoment(): void
@@ -224,7 +225,7 @@ final class EventRecordTest extends TestCase
             aggregateId: $orderId,
             aggregateType: 'Order',
             aggregateVersion: $aggregateVersion,
-            id: Uuid::generateV7(),
+            id: UuidV7::generate(),
             occurredAt: $occurredAt
         );
 
@@ -234,7 +235,7 @@ final class EventRecordTest extends TestCase
             aggregateId: $orderId,
             aggregateType: 'Order',
             aggregateVersion: $aggregateVersion,
-            id: Uuid::generateV7(),
+            id: UuidV7::generate(),
             occurredAt: $occurredAt
         );
 

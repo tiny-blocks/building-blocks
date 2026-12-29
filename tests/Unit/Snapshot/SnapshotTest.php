@@ -6,7 +6,6 @@ namespace Test\TinyBlocks\BuildingBlocks\Unit\Snapshot;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Ramsey\Uuid\Uuid as RamseyUuid;
 use ReflectionClass;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentId;
 use Test\TinyBlocks\BuildingBlocks\Models\AppointmentSlot;
@@ -14,8 +13,10 @@ use Test\TinyBlocks\BuildingBlocks\Models\Campaign;
 use Test\TinyBlocks\BuildingBlocks\Models\Cart;
 use Test\TinyBlocks\BuildingBlocks\Models\CartId;
 use Test\TinyBlocks\BuildingBlocks\Models\CartWithLogger;
+use Test\TinyBlocks\BuildingBlocks\Models\ConsignmentId;
 use Test\TinyBlocks\BuildingBlocks\Models\CouponCode;
 use Test\TinyBlocks\BuildingBlocks\Models\DepotParcelId;
+use Test\TinyBlocks\BuildingBlocks\Models\ForeignUuid;
 use Test\TinyBlocks\BuildingBlocks\Models\ParcelId;
 use Test\TinyBlocks\BuildingBlocks\Models\Playlist;
 use Test\TinyBlocks\BuildingBlocks\Models\PlaylistId;
@@ -32,11 +33,11 @@ use TinyBlocks\BuildingBlocks\Entity\Identity;
 use TinyBlocks\BuildingBlocks\Event\Revision;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 use TinyBlocks\BuildingBlocks\Utc;
-use TinyBlocks\BuildingBlocks\Uuid;
 use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Time\Instant;
 use TinyBlocks\Time\Period;
+use TinyBlocks\Uuid\AnyUuid;
 
 final class SnapshotTest extends TestCase
 {
@@ -364,7 +365,7 @@ final class SnapshotTest extends TestCase
     public function testFromAggregateWhenHierarchyHasPrivateStateThenCapturesEveryClass(): void
     {
         /** @Given an identity for a wallet whose private state is spread over three classes */
-        $walletId = new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+        $walletId = new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'));
 
         /** @And the wallet */
         $wallet = Wallet::blank(identity: $walletId);
@@ -456,7 +457,7 @@ final class SnapshotTest extends TestCase
     {
         /** @Given a wallet */
         $wallet = Wallet::blank(
-            identity: new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'))
+            identity: new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'))
         );
 
         /** @And a nickname given to it */
@@ -509,7 +510,7 @@ final class SnapshotTest extends TestCase
             ],
             'UUID in uppercase'                => [
                 '0190B9A4-7A2C-7000-8000-00000000000A',
-                new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
+                new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ],
             'identity in uppercase'            => [
                 '0190b9a4-7a2c-7000-8000-00000000000a',
@@ -517,19 +518,23 @@ final class SnapshotTest extends TestCase
             ],
             'foreign UUID as its bytes'        => [
                 (string)hex2bin('0190b9a47a2c7000800000000000000a'),
-                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+                new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ],
             'foreign UUID as text'             => [
                 '0190b9a4-7a2c-7000-8000-00000000000a',
-                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+                new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ],
             'foreign UUID without hyphens'     => [
                 '0190B9A47A2C7000800000000000000A',
-                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+                new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'text of an identity by fields'    => [
+                '0190B9A4-7A2C-7000-8000-00000000000A',
+                new ConsignmentId(value: new ForeignUuid(uuid: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ],
             'foreign UUID written by fields'   => [
                 ['unwrapped' => null, 'uuid' => '0190b9a4-7a2c-7000-8000-00000000000a'],
-                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+                new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ]
         ];
     }
@@ -553,26 +558,30 @@ final class SnapshotTest extends TestCase
             ],
             'foreign fields differ'   => [
                 ['uuid' => '0190b9a4-7a2c-7000-8000-00000000000b', 'unwrapped' => null],
-                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+                new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
+            ],
+            'identity by fields'      => [
+                '0190b9a4-7a2c-7000-8000-00000000000b',
+                new ConsignmentId(value: new ForeignUuid(uuid: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ],
             'text and a UUID'         => [
                 'SUMMER',
-                new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
+                new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ],
             'UUID and a text'         => ['0190b9a4-7a2c-7000-8000-00000000000a', new CouponCode(value: 'SUMMER')],
             'foreign bytes differ'    => [
                 (string)hex2bin('0190b9a47a2c7000800000000000000b'),
-                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+                new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ],
             'foreign UUID differs'    => [
                 '0190b9a4-7a2c-7000-8000-00000000000b',
-                new ParcelId(value: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a'))
+                new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a'))
             ],
             'nested UUID differs'     => [
                 ['depot' => 'north', 'parcel' => '0190b9a4-7a2c-7000-8000-00000000000b'],
                 new DepotParcelId(
                     depot: 'north',
-                    parcel: RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-00000000000a')
+                    parcel: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a')
                 )
             ]
         ];

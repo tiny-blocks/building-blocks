@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Aggregate;
 
 use DomainException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\BuildingBlocks\Models\BonusGranted;
 use Test\TinyBlocks\BuildingBlocks\Models\Cart;
@@ -12,6 +13,7 @@ use Test\TinyBlocks\BuildingBlocks\Models\CartId;
 use Test\TinyBlocks\BuildingBlocks\Models\CartWithoutHandler;
 use Test\TinyBlocks\BuildingBlocks\Models\CharityRaffle;
 use Test\TinyBlocks\BuildingBlocks\Models\ConcertTicket;
+use Test\TinyBlocks\BuildingBlocks\Models\CouponCode;
 use Test\TinyBlocks\BuildingBlocks\Models\ExplicitCart;
 use Test\TinyBlocks\BuildingBlocks\Models\HouseDoorbell;
 use Test\TinyBlocks\BuildingBlocks\Models\LoyaltyCard;
@@ -29,16 +31,18 @@ use Test\TinyBlocks\BuildingBlocks\Models\Voucher;
 use Test\TinyBlocks\BuildingBlocks\Models\Wallet;
 use Test\TinyBlocks\BuildingBlocks\Models\WalletId;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
+use TinyBlocks\BuildingBlocks\Entity\Identity;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
 use TinyBlocks\BuildingBlocks\Exceptions\EventHandlerMethodNotFound;
 use TinyBlocks\BuildingBlocks\Exceptions\EventRecordedByHandler;
+use TinyBlocks\BuildingBlocks\Exceptions\EventStreamIdentityMismatch;
 use TinyBlocks\BuildingBlocks\Exceptions\EventStreamOutOfOrder;
 use TinyBlocks\BuildingBlocks\Exceptions\NoEventHandlerRegistered;
 use TinyBlocks\BuildingBlocks\Exceptions\SnapshotIdentityMismatch;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 use TinyBlocks\BuildingBlocks\Utc;
-use TinyBlocks\BuildingBlocks\Uuid;
 use TinyBlocks\Collection\Order as SortOrder;
+use TinyBlocks\Uuid\AnyUuid;
 
 final class EventSourcingRootBehaviorTest extends TestCase
 {
@@ -87,7 +91,7 @@ final class EventSourcingRootBehaviorTest extends TestCase
         $cartId = new CartId(value: 'cart-explicit-err');
 
         /** @And an OrderPlaced record from a foreign aggregate */
-        $orderRecords = Order::place(item: 'book', orderId: new OrderId(value: 'ord-err'))->peekEvents();
+        $orderRecords = Order::place(item: 'book', orderId: new OrderId(value: 'cart-explicit-err'))->peekEvents();
 
         /** @Then an exception naming the unregistered event is thrown */
         $this->expectException(NoEventHandlerRegistered::class);
@@ -349,6 +353,26 @@ final class EventSourcingRootBehaviorTest extends TestCase
         self::assertSame(2, $reconstituted->aggregateVersion()->value);
     }
 
+    #[DataProvider('formsOfTheSameIdentity')]
+    public function testReconstituteWhenRecordHasTheSameIdentityThenAppliesIt(
+        Identity $aggregateId,
+        CartId $cartId
+    ): void {
+        /** @Given a record whose identity has another form than the one of the cart */
+        $record = EventRecord::from(
+            event: new ProductAdded(productId: 'prod-1'),
+            aggregateId: $aggregateId,
+            aggregateType: 'Cart',
+            aggregateVersion: AggregateVersion::first()
+        );
+
+        /** @When reconstituting the cart from it */
+        $cart = Cart::reconstitute(records: [$record], identity: $cartId);
+
+        /** @Then the event is applied */
+        self::assertSame(['prod-1'], $cart->productIds());
+    }
+
     public function testReconstituteWhenHandlerRecordsEventThenLeavesItPending(): void
     {
         /** @Given a loyalty card identity */
@@ -427,7 +451,7 @@ final class EventSourcingRootBehaviorTest extends TestCase
     {
         /** @Given a wallet */
         $wallet = Wallet::blank(
-            identity: new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'))
+            identity: new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'))
         );
 
         /** @And a first deposit */
@@ -548,7 +572,7 @@ final class EventSourcingRootBehaviorTest extends TestCase
     {
         /** @Given a wallet */
         $wallet = Wallet::blank(
-            identity: new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'))
+            identity: new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'))
         );
 
         /** @And a deposit that is accepted */
@@ -577,7 +601,7 @@ final class EventSourcingRootBehaviorTest extends TestCase
     public function testReconstituteFromSnapshotWhenSubclassHasPrivateStateThenRestoresIt(): void
     {
         /** @Given a wallet identity */
-        $walletId = new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+        $walletId = new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'));
 
         /** @And a wallet whose balance is private to the concrete class */
         $wallet = Wallet::blank(identity: $walletId);
@@ -795,6 +819,27 @@ final class EventSourcingRootBehaviorTest extends TestCase
         Cart::reconstitute(records: [], identity: new CartId(value: 'cart-b'), snapshot: $snapshot);
     }
 
+    public function testReconstituteWhenRecordIsFromAnotherIdentityThenThrowsEventStreamIdentityMismatch(): void
+    {
+        /** @Given the records of a cart */
+        $records = Cart::withProducts(count: 1, cartId: new CartId(value: 'cart-a'))->peekEvents();
+
+        /** @And the identity of another cart */
+        $cartId = new CartId(value: 'cart-b');
+
+        /** @And the stream of that cart, with a repeated version that belongs to the first one */
+        $stream = Cart::withProducts(count: 1, cartId: $cartId)->peekEvents()->merge(other: $records);
+
+        /** @Then an exception indicating another identity is thrown */
+        $this->expectException(EventStreamIdentityMismatch::class);
+        $this->expectExceptionMessage(
+            sprintf('The event stream given to aggregate <%s> has a record of another identity.', Cart::class)
+        );
+
+        /** @When reconstituting the other cart from it */
+        Cart::reconstitute(records: $stream, identity: $cartId);
+    }
+
     public function testDomainOperationWhenAggregateHasMethodsNamedAsTheRecordingStepsThenRecordsTheEvent(): void
     {
         /** @Given a voucher with its own applyEvent, buildEventRecord, and appendRecordedEvent */
@@ -808,5 +853,21 @@ final class EventSourcingRootBehaviorTest extends TestCase
 
         /** @And it is recorded */
         self::assertSame(1, $voucher->peekEvents()->count());
+    }
+
+    public static function formsOfTheSameIdentity(): array
+    {
+        return [
+            'another object'       => [new CartId(value: 'cart-1'), new CartId(value: 'cart-1')],
+            'another class'        => [new CouponCode(value: 'cart-1'), new CartId(value: 'cart-1')],
+            'UUID in uppercase'    => [
+                new CartId(value: '0190B9A4-7A2C-7000-8000-00000000000A'),
+                new CartId(value: '0190b9a4-7a2c-7000-8000-00000000000a')
+            ],
+            'UUID as value object' => [
+                new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-00000000000a')),
+                new CartId(value: '0190b9a4-7a2c-7000-8000-00000000000a')
+            ]
+        ];
     }
 }

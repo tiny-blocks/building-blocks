@@ -13,7 +13,7 @@ use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
 use TinyBlocks\BuildingBlocks\Event\IntegrationEventRecord;
 use TinyBlocks\BuildingBlocks\Utc;
-use TinyBlocks\BuildingBlocks\Uuid;
+use TinyBlocks\Uuid\UuidV7;
 
 final class IntegrationEventRecordTest extends TestCase
 {
@@ -69,7 +69,7 @@ final class IntegrationEventRecordTest extends TestCase
     public function testFromReusesOriginatingRecordMetadataAndCarriesIntegrationEvent(): void
     {
         /** @Given an explicit event identifier */
-        $id = Uuid::generateV7();
+        $id = UuidV7::generate();
 
         /** @And an aggregate identity */
         $orderId = new OrderId(value: 'ord-1');

@@ -10,11 +10,11 @@ use TinyBlocks\BuildingBlocks\Event\EventRecord;
 use TinyBlocks\BuildingBlocks\Event\EventRecords;
 use TinyBlocks\BuildingBlocks\Exceptions\EventHandlerMethodNotFound;
 use TinyBlocks\BuildingBlocks\Exceptions\EventRecordedByHandler;
-use TinyBlocks\BuildingBlocks\Exceptions\EventStreamOutOfOrder;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
 use TinyBlocks\BuildingBlocks\Exceptions\NoEventHandlerRegistered;
 use TinyBlocks\BuildingBlocks\Exceptions\SnapshotIdentityMismatch;
 use TinyBlocks\BuildingBlocks\Internal\EventHandlers;
+use TinyBlocks\BuildingBlocks\Internal\EventStream;
 use TinyBlocks\BuildingBlocks\Internal\RawState;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 
@@ -52,18 +52,12 @@ trait EventSourcingRootBehavior
             $aggregate->aggregateVersion = $snapshot->aggregateVersion();
         }
 
+        $stream = EventStream::of(identity: $identity, aggregateClass: static::class);
         $current = $aggregate->aggregateVersion();
         $handlers = EventHandlers::of(scope: self::class, aggregate: $aggregate);
 
         foreach ($records as $record) {
-            if (!$record->aggregateVersion->isAfter(other: $current)) {
-                throw new EventStreamOutOfOrder(
-                    current: $current,
-                    received: $record->aggregateVersion,
-                    aggregateClass: static::class
-                );
-            }
-
+            $stream->admit(record: $record, current: $current);
             $handlers->handle(record: $record, handlers: $aggregate->eventHandlers());
             $current = $record->aggregateVersion;
             $aggregate->aggregateVersion = $current;

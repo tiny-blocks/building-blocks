@@ -6,6 +6,7 @@ namespace TinyBlocks\BuildingBlocks\Aggregate;
 
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidAggregateVersion;
+use TinyBlocks\BuildingBlocks\Internal\JsonBehavior;
 use TinyBlocks\BuildingBlocks\Ordinal;
 use TinyBlocks\BuildingBlocks\OrdinalBehavior;
 use TinyBlocks\Mapper\Factory;
@@ -18,6 +19,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[Factory(method: 'of')]
 final readonly class AggregateVersion implements ValueObject, Ordinal, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
     use OrdinalBehavior;
 
@@ -76,12 +78,12 @@ final readonly class AggregateVersion implements ValueObject, Ordinal, JsonSeria
     }
 
     /**
-     * Returns the AggregateVersion as its JSON representation, the form <code>tiny-blocks/mapper</code> writes.
+     * Returns the AggregateVersion as JSON, the form <code>json_encode</code> and the mapper write.
      *
-     * @return int The integer that backs the aggregate version.
+     * @return string The number.
      */
-    public function jsonSerialize(): int
+    public function toJson(): string
     {
-        return $this->value;
+        return json_encode($this->value, JSON_THROW_ON_ERROR);
     }
 }

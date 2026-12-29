@@ -7,6 +7,7 @@ namespace TinyBlocks\BuildingBlocks\Event;
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
 use TinyBlocks\BuildingBlocks\Internal\ClassName;
+use TinyBlocks\BuildingBlocks\Internal\JsonBehavior;
 use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -17,6 +18,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[Factory(method: 'fromString')]
 final readonly class EventType implements ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private const string PATTERN = '/\A[A-Z][A-Za-z0-9]+\z/';
@@ -65,12 +67,12 @@ final readonly class EventType implements ValueObject, JsonSerializable
     }
 
     /**
-     * Returns the EventType as its JSON representation, the form <code>tiny-blocks/mapper</code> writes.
+     * Returns the EventType as JSON, the form <code>json_encode</code> and the mapper write.
      *
-     * @return string The PascalCase type identifier.
+     * @return string The PascalCase type identifier, quotes included.
      */
-    public function jsonSerialize(): string
+    public function toJson(): string
     {
-        return $this->value;
+        return json_encode($this->value, JSON_THROW_ON_ERROR);
     }
 }
