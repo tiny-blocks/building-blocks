@@ -2,8 +2,6 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/tiny-blocks/building-blocks/blob/main/LICENSE)
 
-Documentation: [tiny-blocks.github.io/building-blocks](https://tiny-blocks.github.io/building-blocks/)
-
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
@@ -71,6 +69,8 @@ domain events, integration events, event sourcing, snapshots, and upcasters.
 It does not persist or publish anything. Your repositories store the aggregates and their events. To write the events to
 a database table in the same transaction as the aggregate, use
 [tiny-blocks/outbox](https://github.com/tiny-blocks/outbox).
+
+Documentation: [tiny-blocks.github.io/building-blocks](https://tiny-blocks.github.io/building-blocks/)
 
 ## Installation
 
