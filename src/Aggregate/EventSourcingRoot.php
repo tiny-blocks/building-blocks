@@ -9,6 +9,7 @@ use TinyBlocks\BuildingBlocks\Event\DomainEvent;
 use TinyBlocks\BuildingBlocks\Event\EventRecord;
 use TinyBlocks\BuildingBlocks\Event\EventRecords;
 use TinyBlocks\BuildingBlocks\Exceptions\EventHandlerMethodNotFound;
+use TinyBlocks\BuildingBlocks\Exceptions\EventStreamIdentityMismatch;
 use TinyBlocks\BuildingBlocks\Exceptions\EventStreamOutOfOrder;
 use TinyBlocks\BuildingBlocks\Exceptions\MissingIdentityProperty;
 use TinyBlocks\BuildingBlocks\Exceptions\NoEventHandlerRegistered;
@@ -51,8 +52,10 @@ interface EventSourcingRoot extends AggregateRoot
      * stream must not carry the events the snapshot already covers.</p>
      *
      * <p>Every record must have a version after the current one. A repeated record, a record out of order, or one
-     * already covered by the snapshot is refused. Gaps between versions are accepted. A record of another
-     * aggregate, or a snapshot of another aggregate type, is not detected.</p>
+     * already covered by the snapshot is refused. Gaps between versions are accepted.</p>
+     *
+     * <p>The identity of every record is compared with the given one as {@see Snapshot::belongsTo} does, before its
+     * version. A snapshot or a record of another aggregate type is not detected.</p>
      *
      * @param iterable<EventRecord> $records The event stream to replay, ordered by aggregate version.
      * @param Identity $identity The identity of the aggregate.
@@ -62,6 +65,7 @@ interface EventSourcingRoot extends AggregateRoot
      * @throws MissingIdentityProperty If the property referenced by <code>identityProperty()</code> does not exist.
      * @throws SnapshotIdentityMismatch If the snapshot was taken from an aggregate with another identity.
      * @throws NoEventHandlerRegistered If handlers are registered and a replayed event's class has none.
+     * @throws EventStreamIdentityMismatch If a record belongs to an aggregate with another identity.
      * @throws EventHandlerMethodNotFound If no handlers are registered and the aggregate has no method named
      *                                    <code>when</code> followed by a replayed event's <code>eventType()</code>.
      */

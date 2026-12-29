@@ -10,8 +10,8 @@ use TinyBlocks\BuildingBlocks\Event\EventType;
 use TinyBlocks\BuildingBlocks\Event\Revision;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidRevision;
 use TinyBlocks\BuildingBlocks\Upcast\IntermediateEvent;
-use TinyBlocks\BuildingBlocks\Uuid;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
+use TinyBlocks\Uuid\AnyUuid;
 
 final class IntermediateEventTest extends TestCase
 {
@@ -297,14 +297,14 @@ final class IntermediateEventTest extends TestCase
         $event = IntermediateEvent::from(
             type: EventType::fromString(value: 'ProductAdded'),
             revision: Revision::initial(),
-            serializedEvent: ['productId' => Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001')]
+            serializedEvent: ['productId' => AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001')]
         );
 
         /** @And another event whose payload holds the same identifier in another object */
         $other = IntermediateEvent::from(
             type: EventType::fromString(value: 'ProductAdded'),
             revision: Revision::initial(),
-            serializedEvent: ['productId' => Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001')]
+            serializedEvent: ['productId' => AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001')]
         );
 
         /** @When comparing them */

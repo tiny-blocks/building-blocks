@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace TinyBlocks\BuildingBlocks\Event;
 
 use JsonSerializable;
-use TinyBlocks\BuildingBlocks\Internal\PortableForm;
+use TinyBlocks\BuildingBlocks\Internal\PortableJson;
 use TinyBlocks\Collection\Collection;
+use TinyBlocks\Collection\KeyPreservation;
 use TinyBlocks\Mapper\ElementType;
 
 /**
@@ -17,19 +18,21 @@ use TinyBlocks\Mapper\ElementType;
 #[ElementType(EventRecord::class)]
 final class EventRecords extends Collection implements JsonSerializable
 {
-    /**
-     * Returns the EventRecords as their JSON representation, the form <code>tiny-blocks/mapper</code> writes.
-     *
-     * <p>A UUID of <code>ramsey/uuid</code> is written as its text, while a mapper without a codec for it writes the
-     * private fields of that library.</p>
-     *
-     * @return array<array-key, mixed> The envelopes, each one keyed by property name.
-     */
-    public function jsonSerialize(): array
-    {
-        /** @var array<array-key, mixed> $envelopes */
-        $envelopes = PortableForm::of(value: $this)->value;
+    use PortableJson;
 
-        return $envelopes;
+    /**
+     * Returns the EventRecords as JSON, the form <code>json_encode</code> and <code>tiny-blocks/mapper</code> write.
+     *
+     * @param KeyPreservation $keyPreservation Whether the keys of the collection are kept.
+     * @return string The envelopes, each one keyed by property name.
+     */
+    public function toJson(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): string
+    {
+        $records = $keyPreservation === KeyPreservation::DISCARD ? $this->discardingKeys() : $this;
+
+        return json_encode(
+            $records->jsonSerialize(),
+            (JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION)
+        );
     }
 }

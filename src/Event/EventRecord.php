@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks\Event;
 
+use Random\RandomException;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Entity\Identity;
 use TinyBlocks\BuildingBlocks\Utc;
-use TinyBlocks\BuildingBlocks\Uuid;
+use TinyBlocks\Uuid\Uuid;
+use TinyBlocks\Uuid\UuidV7;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -37,10 +39,11 @@ final readonly class EventRecord implements ValueObject
      * @param Identity $aggregateId The aggregate identity that produced the event.
      * @param string $aggregateType The short class name of the aggregate.
      * @param AggregateVersion $aggregateVersion The aggregate version assigned to this envelope.
-     * @param Uuid|null $id Optional explicit identifier. Defaults to a fresh UUIDv7.
+     * @param Uuid|null $id Optional explicit identifier. Defaults to a new {@see UuidV7}.
      * @param Utc|null $occurredAt Optional explicit occurrence timestamp. Defaults to the instant the event
      *                             carries ({@see DomainEvent::occurredAt}), then to now.
      * @return EventRecord The constructed envelope.
+     * @throws RandomException If no identifier is given and the system has no source of random bytes.
      */
     public static function from(
         DomainEvent $event,
@@ -51,7 +54,7 @@ final readonly class EventRecord implements ValueObject
         ?Utc $occurredAt = null
     ): EventRecord {
         return new EventRecord(
-            id: ($id ?? Uuid::generateV7()),
+            id: ($id ?? UuidV7::generate()),
             event: $event,
             revision: $event->revision(),
             eventType: EventType::fromDomainEvent(event: $event),

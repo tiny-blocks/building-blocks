@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace TinyBlocks\BuildingBlocks\Internal;
 
 use ArrayIterator;
-use Ramsey\Uuid\Uuid as RamseyUuid;
-use Ramsey\Uuid\UuidInterface;
-use TinyBlocks\Mapper\Codec;
 use TinyBlocks\Mapper\Mapper;
 
 final readonly class PortableForm
@@ -21,10 +18,7 @@ final readonly class PortableForm
     public static function of(mixed $value): PortableForm
     {
         /** @var Mapper $mapper */
-        static $mapper = Mapper::create()->withMapping(type: UuidInterface::class, mapping: Codec::from(
-            decode: RamseyUuid::fromString(...),
-            encode: static fn(UuidInterface $uuid): string => $uuid->toString()
-        ));
+        static $mapper = Mapper::create();
 
         return new PortableForm(value: is_scalar($value)
             ? $value
@@ -36,6 +30,10 @@ final readonly class PortableForm
         if (is_scalar($this->value) && is_scalar($other->value)) {
             return $this->value !== $other->value
                 && IdentityText::of(value: $this->value)->differsFrom(other: IdentityText::of(value: $other->value));
+        }
+
+        if (is_scalar($this->value)) {
+            return $other->contradicts(other: $this);
         }
 
         $otherFields = match (true) {

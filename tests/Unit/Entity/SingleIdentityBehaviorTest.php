@@ -7,9 +7,11 @@ namespace Test\TinyBlocks\BuildingBlocks\Unit\Entity;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\BuildingBlocks\Models\CouponCode;
 use Test\TinyBlocks\BuildingBlocks\Models\OrderId;
+use Test\TinyBlocks\BuildingBlocks\Models\ParcelId;
 use Test\TinyBlocks\BuildingBlocks\Models\VoucherCode;
 use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
 use TinyBlocks\BuildingBlocks\Entity\SingleIdentityBehavior;
+use TinyBlocks\Uuid\AnyUuid;
 
 final class SingleIdentityBehaviorTest extends TestCase
 {
@@ -53,6 +55,21 @@ final class SingleIdentityBehaviorTest extends TestCase
 
         /** @Then they are not equal */
         self::assertFalse($areEqual);
+    }
+
+    public function testEqualsWhenFieldIsAValueObjectThenComparesItByValue(): void
+    {
+        /** @Given an identity that holds a UUID */
+        $first = new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+
+        /** @And another one with a UUID of the same value */
+        $second = new ParcelId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+
+        /** @When comparing them */
+        $actual = $first->equals(other: $second);
+
+        /** @Then they are equal */
+        self::assertTrue($actual);
     }
 
     public function testEqualsWhenParentDeclaresPrivateFieldThenComparesIt(): void

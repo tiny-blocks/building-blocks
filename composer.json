@@ -32,10 +32,10 @@
     },
     "require": {
         "php": "^8.5",
-        "ramsey/uuid": "^4.10",
         "tiny-blocks/collection": "^2.8",
         "tiny-blocks/mapper": "^3.5",
         "tiny-blocks/time": "^2.11",
+        "tiny-blocks/uuid": "^1.0",
         "tiny-blocks/value-object": "^5.1"
     },
     "require-dev": {

@@ -5,18 +5,32 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Entity;
 
 use PHPUnit\Framework\TestCase;
-use Ramsey\Uuid\Uuid as RamseyUuid;
 use Test\TinyBlocks\BuildingBlocks\Models\ParcelId;
 use Test\TinyBlocks\BuildingBlocks\Models\VersionedMembershipId;
 use Test\TinyBlocks\BuildingBlocks\Models\WalletId;
-use TinyBlocks\BuildingBlocks\Uuid;
+use TinyBlocks\Uuid\AnyUuid;
 
 final class JsonIdentityBehaviorTest extends TestCase
 {
+    public function testToJsonThenGivesTheTextJsonEncodeWrites(): void
+    {
+        /** @Given an identity */
+        $walletId = new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+
+        /** @When converting it to JSON */
+        $json = $walletId->toJson();
+
+        /** @Then it is the text of the identifier */
+        self::assertSame('"0190b9a4-7a2c-7000-8000-000000000001"', $json);
+
+        /** @And json_encode writes the same */
+        self::assertSame(json_encode($walletId), $json);
+    }
+
     public function testJsonSerializeWhenIdentityIsSingleThenWritesTheValue(): void
     {
         /** @Given a single identity that wraps an identifier in a private field */
-        $walletId = new WalletId(value: Uuid::from(value: '0190b9a4-7a2c-7000-8000-000000000001'));
+        $walletId = new WalletId(value: AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001'));
 
         /** @When encoding it as JSON */
         $json = json_encode($walletId);
@@ -40,10 +54,7 @@ final class JsonIdentityBehaviorTest extends TestCase
     public function testJsonSerializeWhenIdentityHoldsAForeignUuidThenWritesItsText(): void
     {
         /** @Given a UUID of another library */
-        $uuid = RamseyUuid::fromString('0190b9a4-7a2c-7000-8000-000000000001');
-
-        /** @And its fields already asked for, which leaves raw bytes inside it */
-        $uuid->getFields();
+        $uuid = AnyUuid::fromString(value: '0190b9a4-7a2c-7000-8000-000000000001');
 
         /** @When encoding an identity that holds it as JSON */
         $json = json_encode(new ParcelId(value: $uuid));

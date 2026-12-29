@@ -8,9 +8,9 @@ use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\BuildingBlocks\Models\CreditNoteId;
 use Test\TinyBlocks\BuildingBlocks\Models\InvoiceId;
 use Test\TinyBlocks\BuildingBlocks\Models\ReceiptId;
-use TinyBlocks\BuildingBlocks\Exceptions\InvalidUuid;
-use TinyBlocks\BuildingBlocks\Uuid;
 use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Uuid\Exceptions\InvalidUuid;
+use TinyBlocks\Uuid\UuidV7;
 
 final class UuidV7IdentityBehaviorTest extends TestCase
 {
@@ -50,7 +50,10 @@ final class UuidV7IdentityBehaviorTest extends TestCase
         $invoiceId = InvoiceId::generate();
 
         /** @Then its value is the text of a version 7 UUID */
-        self::assertSame($invoiceId->identityValue(), Uuid::fromV7(value: $invoiceId->identityValue())->toString());
+        self::assertSame(
+            $invoiceId->identityValue(),
+            UuidV7::fromString(value: $invoiceId->identityValue())->toString()
+        );
     }
 
     public function testFromWhenVersionIsNotSevenThenThrowsInvalidUuid(): void
@@ -105,6 +108,18 @@ final class UuidV7IdentityBehaviorTest extends TestCase
         self::assertEquals($invoiceId, $read);
     }
 
+    public function testReadByMapperWhenVersionIsNotSevenThenThrowsInvalidUuid(): void
+    {
+        /** @Then an exception indicating an invalid UUID should be thrown */
+        $this->expectException(InvalidUuid::class);
+
+        /** @When the mapper reads an identity from a version 4 UUID */
+        Mapper::create()->toObject(
+            type: ReceiptId::class,
+            source: ['value' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479']
+        );
+    }
+
     public function testFromWhenValueIsUppercaseThenIdentityValueIsTheCanonicalText(): void
     {
         /** @Given an identity created from a version 7 UUID in uppercase */
@@ -115,17 +130,5 @@ final class UuidV7IdentityBehaviorTest extends TestCase
 
         /** @Then it is the canonical text */
         self::assertSame('0190b9a4-7a2c-7000-8000-00000000000a', $identityValue);
-    }
-
-    public function testReadByMapperWhenClassDeclaresItsFactoryThenRefusesOtherVersions(): void
-    {
-        /** @Then an exception indicating an invalid UUID should be thrown */
-        $this->expectException(InvalidUuid::class);
-
-        /** @When the mapper reads a version 4 UUID as an identity that declares its own factory */
-        Mapper::create()->toObject(
-            type: ReceiptId::class,
-            source: ['value' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479']
-        );
     }
 }

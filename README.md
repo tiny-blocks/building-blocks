@@ -52,7 +52,6 @@
         - [upcast](#upcast)
         - [DefaultValues](#defaultvalues)
     + [Value types](#value-types)
-        - [Uuid](#uuid)
         - [Utc](#utc)
         - [AggregateVersion, ModelVersion, and Revision](#aggregateversion-modelversion-and-revision)
     + [JSON](#json)
@@ -160,9 +159,9 @@ compares it by value. These types are in `TinyBlocks\BuildingBlocks\Entity`.
 
 #### SingleIdentity
 
-An identity with one field, such as a text, an integer, or a [Uuid](#uuid). `identityValue` returns that field. Use the
-`Uuid` of this library, because an object of another package, such as `ramsey/uuid`, is compared by instance, and two
-identities with the same value would be different.
+An identity with one field, such as a text, an integer, or a type of [tiny-blocks/uuid](https://github.com/tiny-blocks/uuid),
+installed with this library. `identityValue` returns that field. When the field is an object, it must be a value object
+too. Any other object is compared by instance, and two identities with the same value would be different.
 
 ```php
 $orderId->identityValue();                           # ord-1
@@ -196,8 +195,8 @@ $appointmentId->identityValue(); # ['tenantId' => 'tenant-1', 'practitionerId' =
 
 #### UuidV7IdentityBehavior
 
-Gives a `SingleIdentity` that is a version 7 [Uuid](#uuid) its `from` and `generate`. `identityValue` returns the text.
-Add [JsonIdentityBehavior](#jsonidentitybehavior) to write it in JSON.
+Gives a `SingleIdentity` that wraps a `UuidV7` of [tiny-blocks/uuid](https://github.com/tiny-blocks/uuid) its `from` and
+`generate`. `identityValue` returns the text. Add [JsonIdentityBehavior](#jsonidentitybehavior) to write it in JSON.
 
 ```php
 <?php
@@ -218,7 +217,7 @@ $invoiceId->identityValue(); # 0190b9a4-7a2c-7000-8000-000000000001
 InvoiceId::generate()->equals(other: $invoiceId); # false
 ```
 
-`from` raises `InvalidUuid` like [fromV7](#uuid).
+`from` raises `TinyBlocks\Uuid\Exceptions\InvalidUuid` when the text is not a version 7 identifier.
 
 ### Entities
 
@@ -455,7 +454,7 @@ $placed->pullEvents()->count();              # 1
 
 | Property           | Content                                                                            |
 |--------------------|------------------------------------------------------------------------------------|
-| `id`               | A new version 7 [Uuid](#uuid).                                                     |
+| `id`               | A `Uuid`, a new `UuidV7` unless you give one.                                      |
 | `event`            | The domain event.                                                                  |
 | `revision`         | The `revision` of the event.                                                       |
 | `eventType`        | The `eventType` of the event.                                                      |
@@ -734,12 +733,16 @@ the records after it.
 Cart::reconstitute(records: $cartRecords, identity: $cartId)->productIds; # ['prod-1', 'prod-2']
 ```
 
-| Input                                                                        | Result                            |
-|------------------------------------------------------------------------------|-----------------------------------|
-| A record that is repeated, out of order, or already included in the snapshot | Raises `EventStreamOutOfOrder`    |
-| A snapshot of another identity                                               | Raises `SnapshotIdentityMismatch` |
-| A gap between two versions                                                   | Is accepted                       |
-| A record of another aggregate, or a snapshot of another aggregate type       | Is not checked                    |
+| Input                                                                        | Result                               |
+|------------------------------------------------------------------------------|--------------------------------------|
+| A record of another identity                                                 | Raises `EventStreamIdentityMismatch` |
+| A record that is repeated, out of order, or already included in the snapshot | Raises `EventStreamOutOfOrder`       |
+| A snapshot of another identity                                               | Raises `SnapshotIdentityMismatch`    |
+| A gap between two versions                                                   | Is accepted                          |
+| A record with a compound identity, given a single one, or the opposite       | Is accepted                          |
+| A record or a snapshot of another aggregate type                             | Is not checked                       |
+
+Identities are compared as [belongsTo](#belongsto) does.
 
 It raises `EventHandlerMethodNotFound` under the same condition as [when](#when).
 
@@ -945,24 +948,6 @@ DefaultValues::get(); # ['int' => 0, 'bool' => false, 'array' => [], 'float' => 
 
 These types are immutable, and `equals` compares them by value.
 
-#### Uuid
-
-`TinyBlocks\BuildingBlocks\Uuid` creates and validates identifiers. Version 7 is ordered by the moment of creation.
-
-| Method           | Returns                                                                      |
-|------------------|------------------------------------------------------------------------------|
-| `generateV7()`   | A new version 7 identifier.                                                  |
-| `from(value:)`   | The identifier of a text, in any version.                                    |
-| `fromV7(value:)` | The same, and accepts only version 7.                                        |
-| `toString()`     | The text of the identifier, in lowercase. A cast to `string` gives the same. |
-
-```php
-Uuid::from(value: '0190B9A4-7A2C-7000-8000-000000000001')->toString(); # 0190b9a4-7a2c-7000-8000-000000000001
-```
-
-`from` and `fromV7` raise `InvalidUuid` when the text is not a valid identifier. `tryFrom` and `tryFromV7` return `null`
-instead.
-
 #### Utc
 
 `TinyBlocks\BuildingBlocks\Utc` is a moment in UTC, with microseconds. Any offset is converted.
@@ -1009,10 +994,16 @@ same structure.
 
 | Type                                           | JSON                                                   |
 |------------------------------------------------|--------------------------------------------------------|
-| `Uuid`, `EventType`                            | Text.                                                  |
+| `EventType`                                    | Text.                                                  |
 | `Utc`                                          | ISO 8601 text, with microseconds.                      |
 | `Revision`, `ModelVersion`, `AggregateVersion` | Integer.                                               |
 | `EventRecords`                                 | A list with one object per record, the event included. |
+
+Each type of the table also has `toJson`, which returns the same structure as text.
+
+```php
+Revision::of(value: 2)->toJson(); # 2
+```
 
 After `filter` or `slice`, `EventRecords` keeps the keys, so it is written as an object. `discardingKeys` makes it a
 list again.
@@ -1049,7 +1040,11 @@ final readonly class CustomerId implements SingleIdentity, JsonSerializable
 }
 
 json_encode(['customerId' => new CustomerId(value: 'cus-1')]); # {"customerId":"cus-1"}
+new CustomerId(value: 'cus-1')->toJson();                      # "cus-1"
 ```
+
+`TinyBlocks\Mapper\MappableBehavior` also has `toJson`. An identity that uses both traits says which one it keeps, with
+`insteadof`.
 
 ## FAQ
 

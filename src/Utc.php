@@ -6,6 +6,7 @@ namespace TinyBlocks\BuildingBlocks;
 
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidUtc;
+use TinyBlocks\BuildingBlocks\Internal\JsonBehavior;
 use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Instant;
@@ -23,6 +24,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[Factory(method: 'fromIso8601')]
 final readonly class Utc implements ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private function __construct(private string $iso)
@@ -74,6 +76,16 @@ final readonly class Utc implements ValueObject, JsonSerializable
     }
 
     /**
+     * Returns the Utc as JSON, the form <code>json_encode</code> and the mapper write.
+     *
+     * @return string The ISO 8601 text in UTC with microsecond precision, quotes included.
+     */
+    public function toJson(): string
+    {
+        return json_encode($this->iso, JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * Returns the UTC as an Instant of <code>tiny-blocks/time</code>.
      *
      * @return Instant The same moment, with its microseconds.
@@ -89,16 +101,6 @@ final readonly class Utc implements ValueObject, JsonSerializable
      * @return string The ISO 8601 representation in UTC (e.g. 2026-02-17T10:30:00.123456+00:00).
      */
     public function toIso8601(): string
-    {
-        return $this->iso;
-    }
-
-    /**
-     * Returns the UTC as its JSON representation, the form <code>tiny-blocks/mapper</code> writes.
-     *
-     * @return string The ISO 8601 representation in UTC, with microsecond precision.
-     */
-    public function jsonSerialize(): string
     {
         return $this->iso;
     }
