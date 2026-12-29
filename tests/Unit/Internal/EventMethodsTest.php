@@ -16,7 +16,7 @@ final class EventMethodsTest extends TestCase
         /** @Given the name of an aggregate class */
         $class = Cart::class;
 
-        /** @And the type of an event that it handles */
+        /** @And the type of the event that it handles */
         $eventType = EventType::fromString(value: 'ProductAdded');
 
         /** @When invoked twice */
