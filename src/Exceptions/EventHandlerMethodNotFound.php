@@ -7,7 +7,7 @@ namespace TinyBlocks\BuildingBlocks\Exceptions;
 use LogicException;
 
 /**
- * Raised when an aggregate has no handler method for the type of an event.
+ * Raised when an aggregate has no handler method for an event type.
  */
 final class EventHandlerMethodNotFound extends LogicException
 {

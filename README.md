@@ -775,7 +775,7 @@ objects in it.
 
 #### snapshotState and applySnapshot
 
-`snapshotState` returns the state to keep. By default it has every property that has a value, the identity and the
+`snapshotState` returns the state to keep. By default, it has every property that has a value, the identity and the
 private ones included. **Override it to leave out secrets**, and services such as a logger:
 
 ```php
