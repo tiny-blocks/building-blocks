@@ -178,7 +178,7 @@ final class EventRecordsTest extends TestCase
         /** @When converting it to JSON */
         $json = $records->toJson();
 
-        /** @Then the accents are not escaped and the float is still a float */
+        /** @Then the accents are not escaped, and the float is still a float */
         self::assertStringContainsString('"event":{"depot":"São Paulo","kilograms":2.0}', $json);
     }
 

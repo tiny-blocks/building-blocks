@@ -123,7 +123,7 @@ final class EventualAggregateRootBehaviorTest extends TestCase
             aggregateVersion: AggregateVersion::of(value: 5)
         );
 
-        /** @Then no exception is raised and the known identity is still restored */
+        /** @Then no exception is raised, and the known identity is still restored */
         self::assertSame($reservationId, $reservation->identity());
     }
 
