@@ -30,7 +30,7 @@ final class EventRecords extends Collection implements JsonSerializable
      */
     public function toJson(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): string
     {
-        $records = $keyPreservation === KeyPreservation::DISCARD ? $this->discardingKeys() : $this;
+        $records = $keyPreservation->discardsKeys() ? $this->discardingKeys() : $this;
 
         return json_encode(
             $records->jsonSerialize(),

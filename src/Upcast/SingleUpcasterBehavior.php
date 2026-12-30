@@ -10,11 +10,7 @@ trait SingleUpcasterBehavior
 {
     public function upcast(IntermediateEvent $event): IntermediateEvent
     {
-        if ($event->type->value !== static::EXPECTED_EVENT_TYPE) {
-            return $event;
-        }
-
-        if ($event->revision->value !== static::FROM_REVISION) {
+        if (!$event->matches(type: static::EXPECTED_EVENT_TYPE, revision: static::FROM_REVISION)) {
             return $event;
         }
 

@@ -97,7 +97,7 @@ trait EventSourcingRootBehavior
         EventHandlers::of(scope: self::class, aggregate: $this)
             ->handle(record: $record, handlers: $this->eventHandlers());
 
-        if ($this->aggregateVersion()->value !== $current->value) {
+        if ($this->aggregateVersion()->isAfter(other: $current)) {
             throw new EventRecordedByHandler(eventClass: $event::class, aggregateClass: static::class);
         }
 

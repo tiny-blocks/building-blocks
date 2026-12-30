@@ -32,20 +32,20 @@
     },
     "require": {
         "php": "^8.5",
-        "tiny-blocks/collection": "^2.8",
-        "tiny-blocks/mapper": "^3.5",
-        "tiny-blocks/time": "^2.11",
-        "tiny-blocks/uuid": "^1.0",
+        "tiny-blocks/collection": "^2.10",
+        "tiny-blocks/mapper": "^3.6",
+        "tiny-blocks/time": "^2.12",
+        "tiny-blocks/uuid": "^1.1",
         "tiny-blocks/value-object": "^5.1"
     },
     "require-dev": {
-        "ergebnis/composer-normalize": "^2.54",
+        "ergebnis/composer-normalize": "^2.59",
         "infection/infection": "^0.35",
         "phpstan/phpstan": "^2.4",
-        "phpunit/phpunit": "^13.4",
-        "slevomat/coding-standard": "^8.31",
+        "phpunit/phpunit": "^13.5",
+        "slevomat/coding-standard": "^8.32",
         "squizlabs/php_codesniffer": "^4.0",
-        "symfony/event-dispatcher-contracts": "^3.7"
+        "symfony/event-dispatcher-contracts": "^3.8"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,

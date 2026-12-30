@@ -42,6 +42,18 @@ final readonly class IntermediateEvent implements ValueObject, Mappable
     }
 
     /**
+     * Tells whether the event is stored under the given type and revision.
+     *
+     * @param string $type The PascalCase type identifier.
+     * @param int $revision The revision number.
+     * @return bool True when both are the ones of the event.
+     */
+    public function matches(string $type, int $revision): bool
+    {
+        return $this->type->value === $type && $this->revision->value === $revision;
+    }
+
+    /**
      * Returns a copy of the IntermediateEvent with the revision replaced.
      *
      * @param Revision $revision The replacement revision.
