@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\BuildingBlocks\Unit\Upcast;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Event\EventType;
@@ -330,5 +331,35 @@ final class IntermediateEventTest extends TestCase
 
         /** @When reading an event from a source with a revision below the lowest one */
         IntermediateEvent::buildFrom(source: ['type' => 'ProductAdded', 'revision' => 0, 'serializedEvent' => []]);
+    }
+
+    #[DataProvider('storedFormProvider')]
+    public function testMatchesWhenTypeAndRevisionGivenThenBothMustBeTheOnesOfTheEvent(
+        string $type,
+        bool $expected,
+        int $revision
+    ): void {
+        /** @Given an event stored as the second revision of its type */
+        $event = IntermediateEvent::from(
+            type: EventType::fromString(value: 'ProductAdded'),
+            revision: Revision::of(value: 2),
+            serializedEvent: ['productId' => 'prod-1']
+        );
+
+        /** @When asking whether it is stored under a type and a revision */
+        $actual = $event->matches(type: $type, revision: $revision);
+
+        /** @Then it is only when both are the same */
+        self::assertSame($expected, $actual);
+    }
+
+    public static function storedFormProvider(): array
+    {
+        return [
+            'Same type and revision' => ['type' => 'ProductAdded', 'revision' => 2, 'expected' => true],
+            'Another type'           => ['type' => 'ProductRemoved', 'revision' => 2, 'expected' => false],
+            'Earlier revision'       => ['type' => 'ProductAdded', 'revision' => 1, 'expected' => false],
+            'Later revision'         => ['type' => 'ProductAdded', 'revision' => 3, 'expected' => false]
+        ];
     }
 }
