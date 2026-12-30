@@ -73,6 +73,8 @@ final readonly class EventType implements ValueObject, JsonSerializable
      */
     public function toJson(): string
     {
-        return json_encode($this->value, JSON_THROW_ON_ERROR);
+        $template = '"%s"';
+
+        return sprintf($template, $this->value);
     }
 }

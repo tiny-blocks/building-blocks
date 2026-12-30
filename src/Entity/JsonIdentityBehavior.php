@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks\Entity;
 
+use JsonException;
 use TinyBlocks\BuildingBlocks\Internal\PortableJson;
 
 /**
@@ -26,6 +27,7 @@ trait JsonIdentityBehavior
      * Returns the identity as JSON, the form <code>json_encode</code> writes.
      *
      * @return string The value of a single-property identity, or its fields keyed by property name.
+     * @throws JsonException If a value cannot be written as JSON, such as a text that is not valid UTF-8.
      */
     public function toJson(): string
     {
