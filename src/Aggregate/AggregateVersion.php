@@ -84,6 +84,6 @@ final readonly class AggregateVersion implements ValueObject, Ordinal, JsonSeria
      */
     public function toJson(): string
     {
-        return json_encode($this->value, JSON_THROW_ON_ERROR);
+        return (string)$this->value;
     }
 }

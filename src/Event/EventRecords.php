@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\BuildingBlocks\Event;
 
+use JsonException;
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Internal\PortableJson;
 use TinyBlocks\Collection\Collection;
@@ -25,6 +26,7 @@ final class EventRecords extends Collection implements JsonSerializable
      *
      * @param KeyPreservation $keyPreservation Whether the keys of the collection are kept.
      * @return string The envelopes, each one keyed by property name.
+     * @throws JsonException If a value cannot be written as JSON, such as a text that is not valid UTF-8.
      */
     public function toJson(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): string
     {

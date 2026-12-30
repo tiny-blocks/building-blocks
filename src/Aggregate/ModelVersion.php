@@ -64,6 +64,6 @@ final readonly class ModelVersion implements ValueObject, Ordinal, JsonSerializa
      */
     public function toJson(): string
     {
-        return json_encode($this->value, JSON_THROW_ON_ERROR);
+        return (string)$this->value;
     }
 }

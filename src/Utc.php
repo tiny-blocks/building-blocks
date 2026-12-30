@@ -82,7 +82,9 @@ final readonly class Utc implements ValueObject, JsonSerializable
      */
     public function toJson(): string
     {
-        return json_encode($this->iso, JSON_THROW_ON_ERROR);
+        $template = '"%s"';
+
+        return sprintf($template, $this->iso);
     }
 
     /**
