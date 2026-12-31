@@ -63,7 +63,7 @@ final readonly class EventType implements ValueObject, JsonSerializable
      */
     public static function fromIntegrationEvent(IntegrationEvent $event): EventType
     {
-        return new EventType(value: ClassName::shortName(target: $event));
+        return new EventType(value: ClassName::shortName(class: $event::class));
     }
 
     /**

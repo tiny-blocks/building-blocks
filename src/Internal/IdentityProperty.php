@@ -13,10 +13,6 @@ final readonly class IdentityProperty
     {
     }
 
-    /**
-     * @param class-string $class
-     * @param class-string $viewer
-     */
     public static function named(string $name, string $class, string $viewer): IdentityProperty
     {
         return new IdentityProperty(property: new ReflectionProperty(

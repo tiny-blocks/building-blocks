@@ -161,6 +161,18 @@ final class SnapshotEveryTest extends TestCase
         self::assertTrue($shouldSnapshot);
     }
 
+    public function testReturnsFalseForBlankAggregateWithCountOne(): void
+    {
+        /** @Given a blank cart at sequence zero */
+        $cart = Cart::blank(identity: new CartId(value: 'cart-snap-14'));
+
+        /** @When asking a count-1 condition whether to snapshot */
+        $shouldSnapshot = SnapshotEvery::events(count: 1)->shouldSnapshot(aggregate: $cart);
+
+        /** @Then the result is false because sequence zero is excluded */
+        self::assertFalse($shouldSnapshot);
+    }
+
     public function testReturnsFalseForBlankAggregateWithCountHundred(): void
     {
         /** @Given a blank cart at sequence zero */

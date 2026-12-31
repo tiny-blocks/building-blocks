@@ -336,7 +336,14 @@ The trait that implements [EventualAggregateRoot](#eventualaggregateroot).
 #### EventualAggregateRootBehavior::pushEvent
 
 Records an event with the next version of the aggregate. It is protected. Call it inside the methods of the aggregate,
-after they change the state, as `Order::place` does in the first example.
+after they change the state.
+
+```php
+# Order::place calls $this->pushEvent(event: new OrderPlaced(item: $item)).
+$placed = Order::place(id: new OrderId(value: 'ord-2'), item: 'pen');
+$placed->aggregateVersion()->value;               # 1
+$placed->peekEvents()->first()->eventType->value; # OrderPlaced
+```
 
 Raises `InvalidEventType` when [DomainEvent::eventType](#domaineventeventtype) returns a name out of the format, and the
 version stays as it was.
@@ -456,10 +463,11 @@ Raises `EventHandlerMethodNotFound` or `NoEventHandlerRegistered` when an event 
 #### EventSourcingRoot::eventHandlers
 
 Returns the handlers that you choose yourself. The default is an empty array, and the handlers are then found by their
-names. To choose them, return a map from the class of each event to its handler:
+names. To choose them, return a map from the class of each event to its handler, such as
+`[ProductAdded::class => $this->onProductAdded(...)]`.
 
 ```php
-return [ProductAdded::class => $this->onProductAdded(...)];
+$cart->eventHandlers(); # []
 ```
 
 A map that is not empty replaces the naming convention. `when` and `reconstitute` then raise `NoEventHandlerRegistered`
@@ -470,24 +478,43 @@ for an event that is not in it.
 Returns the recorded events and empties the buffer, by the rules of
 [EventualAggregateRoot::pullEvents](#eventualaggregaterootpullevents).
 
+```php
+$cart->addProduct(productId: 'prod-3');
+$cart->pullEvents()->count(); # 1
+$cart->pullEvents()->count(); # 0
+```
+
 #### EventSourcingRoot::peekEvents
 
 Returns the recorded events and keeps the buffer, as
 [EventualAggregateRoot::peekEvents](#eventualaggregaterootpeekevents) does.
 
+```php
+$cart->addProduct(productId: 'prod-3');
+$cart->peekEvents()->last()->aggregateVersion->value; # 3
+$cart->peekEvents()->isEmpty();                       # false
+```
+
 #### EventSourcingRoot::snapshotState
 
 Returns the state to keep in a [Snapshot](#snapshot). By default, it has every property that has a value, the identity
-and the private ones included. **Override it to leave out secrets**, and services such as a logger:
+and the private ones included. **Override it to leave out secrets**, and services such as a logger. It then returns only
+what the snapshot needs, such as `['productIds' => $this->productIds]`.
 
 ```php
-return ['productIds' => $this->productIds];
+array_keys($cart->snapshotState()); # ['id', 'productIds']
 ```
 
 #### EventSourcingRoot::applySnapshot
 
 Copies the state of a snapshot to the properties, as `Cart` does above. It has no default. The values are in the
 snapshot as they are, objects included, so rebuild them there when your store returns another form.
+
+```php
+$empty = Cart::blank(identity: $cartId);
+$empty->applySnapshot(snapshot: Snapshot::fromAggregate(aggregate: $cart));
+$empty->productIds; # ['prod-1', 'prod-2']
+```
 
 ### EventSourcingRootBehavior
 
@@ -498,6 +525,13 @@ The trait that implements [EventSourcingRoot](#eventsourcingroot), except `apply
 Applies an event to the state and records it. It is protected. Call it inside the methods of the aggregate. The handler
 is the method named `when` followed by the `eventType` of the event, unless
 [EventSourcingRoot::eventHandlers](#eventsourcingrooteventhandlers) gives another one.
+
+```php
+# Cart::addProduct calls $this->when(event: new ProductAdded(productId: $productId)).
+$cart->addProduct(productId: 'prod-3');
+$cart->productIds;            # ['prod-1', 'prod-2', 'prod-3']
+$cart->peekEvents()->count(); # 1
+```
 
 An event whose handler throws is not recorded. Inside the handler, `aggregateVersion` is still the version before the
 event.
@@ -759,7 +793,12 @@ $invoiceId->identityValue(); # 0190b9a4-7a2c-7000-8000-000000000001
 
 #### UuidV7IdentityBehavior::from
 
-Creates the identity from the text of a version 7 identifier, as in the example above.
+Creates the identity from the text of a version 7 identifier, in any letter case.
+
+```php
+$paidInvoiceId = InvoiceId::from(value: '0190b9a4-7a2c-7000-8000-000000000001');
+$paidInvoiceId->equals(other: InvoiceId::from(value: '0190B9A4-7A2C-7000-8000-000000000001')); # true
+```
 
 Raises `TinyBlocks\Uuid\Exceptions\InvalidUuid` when the text is not a version 7 identifier.
 
@@ -808,6 +847,10 @@ A single field whose type is an interface, such as `Uuid`, is still written as a
 #### JsonIdentityBehavior::toJson
 
 Returns the identity as JSON, the same that `json_encode` writes.
+
+```php
+new CustomerId(value: 'São Paulo/42')->toJson(); # "S\u00e3o Paulo\/42"
+```
 
 `TinyBlocks\Mapper\MappableBehavior` also has `toJson`. An identity that uses both traits says which one it keeps, with
 `insteadof`.
@@ -1073,9 +1116,20 @@ request.
 
 Returns whether the translator handles a record.
 
+```php
+$translator = new OrderPlacedTranslator();
+$translator->supports(record: $records->first());     # true
+$translator->supports(record: $cartRecords->first()); # false
+```
+
 #### IntegrationEventTranslator::translate
 
 Returns the integration event of a record. It is called only for a record that `supports` accepted.
+
+```php
+$published = new OrderPlacedTranslator()->translate(record: $records->first());
+$published->product; # book
+```
 
 ### IntegrationEventTranslators
 
@@ -1142,14 +1196,14 @@ use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
 use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
 use TinyBlocks\BuildingBlocks\Utc;
 
-$stored = Snapshot::restore(
+$restored = Snapshot::restore(
     aggregateType: 'Cart',
     createdAt: Utc::fromIso8601(value: '2026-02-17T10:30:00+00:00'),
     aggregateId: 'cart-1',
     aggregateState: ['productIds' => ['prod-1', 'prod-2']],
     aggregateVersion: AggregateVersion::of(value: 2)
 );
-$stored->aggregateId(); # cart-1
+$restored->aggregateId(); # cart-1
 ```
 
 #### Snapshot::belongsTo
@@ -1168,22 +1222,42 @@ of its text forms, and as its 16 bytes. A compound identity is compared field by
 
 Returns the moment when the snapshot was taken, as a [Utc](#utc).
 
+```php
+$restored->createdAt()->toIso8601(); # 2026-02-17T10:30:00.000000+00:00
+```
+
 #### Snapshot::aggregateId
 
 Returns the `identityValue` of the aggregate. Restore the same value. When the store gives back the bytes of a UUID,
 [Snapshot::belongsTo](#snapshotbelongsto) still matches, but this method returns those bytes.
 
+```php
+$snapshot->aggregateId(); # cart-1
+```
+
 #### Snapshot::aggregateType
 
 Returns the type of the aggregate.
+
+```php
+$snapshot->aggregateType(); # Cart
+```
 
 #### Snapshot::aggregateState
 
 Returns the state that [EventSourcingRoot::snapshotState](#eventsourcingrootsnapshotstate) gave.
 
+```php
+$snapshot->aggregateState()['productIds']; # ['prod-1', 'prod-2']
+```
+
 #### Snapshot::aggregateVersion
 
 Returns the version of the aggregate, as an [AggregateVersion](#aggregateversion).
+
+```php
+$snapshot->aggregateVersion()->isAfter(other: AggregateVersion::first()); # true
+```
 
 ### Snapshotter
 
@@ -1258,6 +1332,11 @@ final readonly class WhenProductIsAdded implements SnapshotCondition
 
 Returns whether a snapshot of the aggregate must be taken now.
 
+```php
+$cart->addProduct(productId: 'prod-3');
+new WhenProductIsAdded()->shouldSnapshot(aggregate: $cart); # true
+```
+
 Ask it once for each save, before `pullEvents`, and keep the answer. Take the snapshot after the commit, or in the same
 transaction when it is stored in the same database, or a rollback leaves a snapshot of events that were not stored.
 
@@ -1302,6 +1381,12 @@ Returns the event with the new values, made with
 [IntermediateEvent::withSerializedEvent](#intermediateeventwithserializedevent) and
 [IntermediateEvent::withRevision](#intermediateeventwithrevision), or the event as it came when the upcaster does not
 apply.
+
+```php
+$upcaster = new ProductAddedQuantityUpcaster();
+$upcaster->upcast(event: $stored)->serializedEvent; # ['productId' => 'prod-1', 'quantity' => 1]
+$upcaster->upcast(event: $current) === $current;    # true
+```
 
 ### SingleUpcasterBehavior
 
@@ -1371,8 +1456,13 @@ is the payload as an array. It is also a `Mappable` of [tiny-blocks/mapper](http
 
 #### IntermediateEvent::from
 
-Creates an event from its type, revision, and payload, as in the example of
-[SingleUpcasterBehavior](#singleupcasterbehavior).
+Creates an event from its type, revision, and payload.
+
+```php
+$placed = EventType::fromString(value: 'OrderPlaced');
+$event = IntermediateEvent::from(type: $placed, revision: Revision::initial(), serializedEvent: ['item' => 'book']);
+$event->serializedEvent; # ['item' => 'book']
+```
 
 #### IntermediateEvent::withRevision
 
@@ -1407,7 +1497,8 @@ The empty values of the primitive types, to fill a field that old events do not 
 Returns the empty value of each type, keyed by its name.
 
 ```php
-DefaultValues::get(); # ['int' => 0, 'bool' => false, 'array' => [], 'float' => 0.0, 'string' => '']
+$payload = DefaultValues::get();
+json_encode($payload, JSON_PRESERVE_ZERO_FRACTION); # {"int":0,"bool":false,"array":[],"float":0.0,"string":""}
 ```
 
 ### Utc
@@ -1417,6 +1508,10 @@ A moment in UTC, with microseconds.
 #### Utc::now
 
 Creates the current moment.
+
+```php
+str_ends_with(Utc::now()->toIso8601(), '+00:00'); # true
+```
 
 #### Utc::fromIso8601
 
@@ -1435,9 +1530,19 @@ Raises `InvalidUtc` when the text is not valid.
 
 Creates the moment of an `Instant` of [tiny-blocks/time](https://github.com/tiny-blocks/time).
 
+```php
+$paidAt = Instant::fromString(value: '2026-02-17T07:30:00.25-03:00');
+Utc::fromInstant(instant: $paidAt)->toIso8601(); # 2026-02-17T10:30:00.250000+00:00
+```
+
 #### Utc::toInstant
 
 Returns the same moment, as an `Instant`.
+
+```php
+$dueAt = Utc::fromIso8601(value: '2026-02-17T10:30:00+00:00')->toInstant()->plusMonths(months: 1);
+$dueAt->toIso8601(); # 2026-03-17T10:30:00+00:00
+```
 
 #### Utc::toIso8601
 

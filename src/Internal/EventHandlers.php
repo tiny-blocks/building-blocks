@@ -10,9 +10,6 @@ use TinyBlocks\BuildingBlocks\Exceptions\NoEventHandlerRegistered;
 
 final readonly class EventHandlers
 {
-    /**
-     * @param class-string $scope
-     */
     private function __construct(
         private string $scope,
         private EventMethods $methods,
@@ -20,9 +17,6 @@ final readonly class EventHandlers
     ) {
     }
 
-    /**
-     * @param class-string $scope
-     */
     public static function of(string $scope, object $aggregate): EventHandlers
     {
         return new EventHandlers(
@@ -32,9 +26,6 @@ final readonly class EventHandlers
         );
     }
 
-    /**
-     * @param array<class-string, callable> $handlers
-     */
     public function handle(EventRecord $record, array $handlers): void
     {
         if ($handlers === []) {

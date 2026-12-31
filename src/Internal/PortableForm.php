@@ -17,7 +17,6 @@ final readonly class PortableForm
 
     public static function of(mixed $value): PortableForm
     {
-        /** @var Mapper $mapper */
         static $mapper = Mapper::create();
 
         return new PortableForm(value: is_scalar($value)
