@@ -6,10 +6,10 @@ namespace TinyBlocks\BuildingBlocks\Event;
 
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidRevision;
-use TinyBlocks\BuildingBlocks\Internal\JsonBehavior;
 use TinyBlocks\BuildingBlocks\Ordinal;
 use TinyBlocks\BuildingBlocks\OrdinalBehavior;
 use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 

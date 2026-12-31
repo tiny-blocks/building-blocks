@@ -7,8 +7,8 @@ namespace TinyBlocks\BuildingBlocks\Event;
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidEventType;
 use TinyBlocks\BuildingBlocks\Internal\ClassName;
-use TinyBlocks\BuildingBlocks\Internal\JsonBehavior;
 use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
