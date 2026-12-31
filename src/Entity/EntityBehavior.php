@@ -13,7 +13,6 @@ trait EntityBehavior
     {
         $name = $this->identityName();
 
-        /** @var Identity $identity */
         $identity = (
             $this->{$name}
             ?? IdentityProperty::named(name: $name, class: static::class, viewer: self::class)->valueOf(entity: $this)

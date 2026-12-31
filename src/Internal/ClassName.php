@@ -12,8 +12,8 @@ final class ClassName
     {
     }
 
-    public static function shortName(object|string $target): string
+    public static function shortName(string $class): string
     {
-        return new ReflectionClass(objectOrClass: $target)->getShortName();
+        return new ReflectionClass(objectOrClass: $class)->getShortName();
     }
 }

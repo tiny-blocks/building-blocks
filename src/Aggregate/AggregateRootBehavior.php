@@ -52,7 +52,7 @@ trait AggregateRootBehavior
 
     public function aggregateType(): string
     {
-        return ClassName::shortName(target: static::class);
+        return ClassName::shortName(class: static::class);
     }
 
     /**

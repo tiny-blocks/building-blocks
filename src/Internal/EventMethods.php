@@ -11,24 +11,14 @@ use TinyBlocks\BuildingBlocks\Exceptions\EventHandlerMethodNotFound;
 
 final class EventMethods
 {
-    /** @var array<class-string, array<class-string, EventMethods>> */
     private static array $known = [];
 
-    /** @var array<string, ReflectionMethod> */
     private array $methods = [];
 
-    /**
-     * @param class-string $class
-     * @param class-string $scope
-     */
     private function __construct(private readonly string $class, private readonly string $scope)
     {
     }
 
-    /**
-     * @param class-string $class
-     * @param class-string $scope
-     */
     public static function of(string $class, string $scope): EventMethods
     {
         return self::$known[$class][$scope] ??= new EventMethods(class: $class, scope: $scope);

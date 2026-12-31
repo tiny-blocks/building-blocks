@@ -10,14 +10,8 @@ use ReflectionProperty;
 
 final class AggregateClass
 {
-    /** @var array<class-string, AggregateClass> */
     private static array $known = [];
 
-    /**
-     * @param array<string, ReflectionProperty> $hidden
-     * @param array<string, ReflectionProperty> $declared
-     * @param array<string, ReflectionProperty> $assignable
-     */
     private function __construct(
         private readonly array $hidden,
         private readonly array $declared,
@@ -25,9 +19,6 @@ final class AggregateClass
     ) {
     }
 
-    /**
-     * @param class-string $name
-     */
     public static function named(string $name): AggregateClass
     {
         if (isset(self::$known[$name])) {
@@ -51,9 +42,6 @@ final class AggregateClass
         );
     }
 
-    /**
-     * @param array<string, mixed> $state
-     */
     public function hydrate(array $state, object $target): void
     {
         foreach (array_intersect_key($state, $this->assignable) as $name => $value) {
@@ -65,9 +53,6 @@ final class AggregateClass
         }
     }
 
-    /**
-     * @return list<string>
-     */
     public function missingFrom(object $target): array
     {
         return array_keys(array_filter(

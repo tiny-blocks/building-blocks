@@ -15,9 +15,6 @@ final readonly class HiddenProperty
     {
     }
 
-    /**
-     * @param array<class-string> $hierarchy
-     */
     public static function of(ReflectionProperty $property, array $hierarchy): HiddenProperty
     {
         $isRepeated = array_any(

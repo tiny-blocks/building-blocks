@@ -8,16 +8,10 @@ use ReflectionProperty;
 
 final readonly class Viewer
 {
-    /**
-     * @param class-string $class
-     */
     private function __construct(private string $class)
     {
     }
 
-    /**
-     * @param class-string $class
-     */
     public static function of(string $class): Viewer
     {
         return new Viewer(class: $class);

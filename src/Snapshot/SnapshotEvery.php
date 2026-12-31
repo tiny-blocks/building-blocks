@@ -39,12 +39,8 @@ final readonly class SnapshotEvery implements SnapshotCondition
     public function shouldSnapshot(EventSourcingRoot $aggregate): bool
     {
         $current = $aggregate->aggregateVersion()->value;
-        $pending = $aggregate->peekEvents()->count();
+        $previous = max(0, ($current - max(1, $aggregate->peekEvents()->count())));
 
-        if ($pending === 0) {
-            return $current > 0 && ($current % $this->count) === 0;
-        }
-
-        return intdiv($current, $this->count) > intdiv(($current - $pending), $this->count);
+        return intdiv($current, $this->count) > intdiv($previous, $this->count);
     }
 }

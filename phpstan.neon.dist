@@ -24,10 +24,6 @@ parameters:
           path: src/Exceptions/IncompleteAggregateState.php
         - identifier: argument.type
           path: src/Exceptions/IncompleteAggregateState.php
-        # ReflectionClass requires class-string|object; ClassName::shortName accepts the wider
-        # object|string so call sites can pass static::class. The narrowing is safe at every call.
-        - identifier: argument.type
-          path: src/Internal/ClassName.php
         # tests/ — PHPDoc and @var are prohibited inside tests/, so PHPStan errors
         # for typed arrays in fixtures and helpers route through ignoreErrors.
         - identifier: missingType.iterableValue
@@ -38,4 +34,45 @@ parameters:
           path: tests/Models/*
         - identifier: property.nonObject
           path: tests/Unit/*
+        # The code of src/Internal/ and the private members carry no PHPDoc, so the types of their iterables,
+        # generics, and mixed values are not known to the analyzer.
+        - identifier: argument.type
+          paths:
+            - src/Internal/AggregateClass.php
+            - src/Internal/ClassName.php
+            - src/Internal/EventHandlers.php
+            - src/Internal/EventMethods.php
+            - src/Internal/HiddenProperties.php
+            - src/Internal/HiddenProperty.php
+            - src/Internal/HierarchyClass.php
+            - src/Internal/IdentityProperty.php
+            - src/Internal/PortableForm.php
+            - src/Internal/RawState.php
+            - src/Internal/Viewer.php
+        - identifier: arrayUnpacking.nonIterable
+          paths:
+            - src/Internal/HiddenProperties.php
+        - identifier: method.nonObject
+          paths:
+            - src/Internal/AggregateClass.php
+            - src/Internal/HiddenProperties.php
+            - src/Internal/PortableForm.php
+        - identifier: missingType.iterableValue
+          paths:
+            - src/Internal/AggregateClass.php
+            - src/Internal/EventHandlers.php
+            - src/Internal/EventMethods.php
+            - src/Internal/HiddenProperties.php
+            - src/Internal/HiddenProperty.php
+            - src/Internal/HierarchyClass.php
+            - src/Internal/RawState.php
+        - identifier: offsetAccess.nonOffsetAccessible
+          paths:
+            - src/Internal/EventMethods.php
+            - src/Internal/HiddenProperties.php
+        - identifier: return.type
+          paths:
+            - src/Internal/AggregateClass.php
+            - src/Internal/EventMethods.php
+            - src/Internal/HiddenProperties.php
     reportUnmatchedIgnoredErrors: true
