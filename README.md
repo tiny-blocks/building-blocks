@@ -5,72 +5,61 @@
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
-    + [Identities](#identities)
-        - [SingleIdentity](#singleidentity)
-        - [CompoundIdentity](#compoundidentity)
-        - [UuidV7IdentityBehavior](#uuidv7identitybehavior)
-    + [Entities](#entities)
-        - [identityProperty](#identityproperty)
-        - [identity, identityName, and identityValue](#identity-identityname-and-identityvalue)
-        - [sameIdentityOf and identityEquals](#sameidentityof-and-identityequals)
-    + [Aggregates](#aggregates)
-        - [Choosing the interface](#choosing-the-interface)
-        - [aggregateType](#aggregatetype)
-        - [aggregateVersion](#aggregateversion)
-        - [modelVersion](#modelversion)
-    + [Domain events](#domain-events)
-        - [eventType](#eventtype)
-        - [revision](#revision)
-        - [occurredAt](#occurredat)
-    + [Recording events](#recording-events)
-        - [pushEvent](#pushevent)
-        - [pullEvents](#pullevents)
-        - [peekEvents](#peekevents)
-        - [EventRecord](#eventrecord)
-    + [Reloading an aggregate](#reloading-an-aggregate)
-        - [reconstituteStrict](#reconstitutestrict)
-        - [reconstitutePartial](#reconstitutepartial)
-    + [Integration events](#integration-events)
-        - [IntegrationEvent](#integrationevent)
-        - [IntegrationEventTranslator](#integrationeventtranslator)
-        - [findFor](#findfor)
-        - [IntegrationEventRecord](#integrationeventrecord)
-    + [Event sourcing](#event-sourcing)
-        - [when](#when)
-        - [eventHandlers](#eventhandlers)
-        - [blank](#blank)
-        - [reconstitute](#reconstitute)
-    + [Snapshots](#snapshots)
-        - [Snapshot](#snapshot)
-        - [snapshotState and applySnapshot](#snapshotstate-and-applysnapshot)
-        - [belongsTo](#belongsto)
-        - [Snapshotter](#snapshotter)
-        - [SnapshotCondition](#snapshotcondition)
-    + [Upcasting](#upcasting)
-        - [SingleUpcasterBehavior](#singleupcasterbehavior)
-        - [chain](#chain)
-        - [upcast](#upcast)
-        - [DefaultValues](#defaultvalues)
-    + [Value types](#value-types)
-        - [Utc](#utc)
-        - [AggregateVersion, ModelVersion, and Revision](#aggregateversion-modelversion-and-revision)
-    + [JSON](#json)
-        - [Written forms](#written-forms)
-        - [JsonIdentityBehavior](#jsonidentitybehavior)
+    + [AggregateRoot](#aggregateroot)
+    + [AggregateRootBehavior](#aggregaterootbehavior)
+    + [EventualAggregateRoot](#eventualaggregateroot)
+    + [EventualAggregateRootBehavior](#eventualaggregaterootbehavior)
+    + [EventSourcingRoot](#eventsourcingroot)
+    + [EventSourcingRootBehavior](#eventsourcingrootbehavior)
+    + [AggregateVersion](#aggregateversion)
+    + [ModelVersion](#modelversion)
+    + [Entity](#entity)
+    + [EntityBehavior](#entitybehavior)
+    + [Identity](#identity)
+    + [SingleIdentity](#singleidentity)
+    + [SingleIdentityBehavior](#singleidentitybehavior)
+    + [CompoundIdentity](#compoundidentity)
+    + [CompoundIdentityBehavior](#compoundidentitybehavior)
+    + [UuidV7IdentityBehavior](#uuidv7identitybehavior)
+    + [JsonIdentityBehavior](#jsonidentitybehavior)
+    + [DomainEvent](#domainevent)
+    + [DomainEventBehavior](#domaineventbehavior)
+    + [EventType](#eventtype)
+    + [Revision](#revision)
+    + [EventRecord](#eventrecord)
+    + [EventRecords](#eventrecords)
+    + [IntegrationEvent](#integrationevent)
+    + [IntegrationEventBehavior](#integrationeventbehavior)
+    + [IntegrationEventTranslator](#integrationeventtranslator)
+    + [IntegrationEventTranslators](#integrationeventtranslators)
+    + [IntegrationEventRecord](#integrationeventrecord)
+    + [Snapshot](#snapshot)
+    + [Snapshotter](#snapshotter)
+    + [SnapshotterBehavior](#snapshotterbehavior)
+    + [SnapshotCondition](#snapshotcondition)
+    + [SnapshotEvery](#snapshotevery)
+    + [SnapshotNever](#snapshotnever)
+    + [Upcaster](#upcaster)
+    + [SingleUpcasterBehavior](#singleupcasterbehavior)
+    + [Upcasters](#upcasters)
+    + [IntermediateEvent](#intermediateevent)
+    + [DefaultValues](#defaultvalues)
+    + [Utc](#utc)
+    + [Ordinal](#ordinal)
+    + [OrdinalBehavior](#ordinalbehavior)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
 
 ## Overview
 
-Provides the tactical patterns of Domain-Driven Design as PHP interfaces and traits: identities, entities, aggregates,
-domain events, integration events, event sourcing, snapshots, and upcasters.
+[Building Blocks](https://tiny-blocks.github.io/building-blocks/) provides the tactical patterns of Domain-Driven Design
+as PHP interfaces and traits: identities, entities, aggregates, domain events, integration events, event sourcing,
+snapshots, and upcasters.
 
 It does not persist or publish anything. Your repositories store the aggregates and their events. To write the events to
 a database table in the same transaction as the aggregate, use
 [tiny-blocks/outbox](https://github.com/tiny-blocks/outbox).
-
-Documentation: [tiny-blocks.github.io/building-blocks](https://tiny-blocks.github.io/building-blocks/)
 
 ## Installation
 
@@ -152,149 +141,26 @@ $order = Order::reconstituteStrict(
 $order->item; # book
 ```
 
-The short examples below use the same imports, classes, and variables.
+The short examples below use the same classes and variables. The types are in these namespaces:
 
-### Identities
+| Namespace                             | Types                                                                |
+|---------------------------------------|----------------------------------------------------------------------|
+| `TinyBlocks\BuildingBlocks`           | `Utc`, `Ordinal`, and `OrdinalBehavior`.                             |
+| `TinyBlocks\BuildingBlocks\Entity`    | The entities and the identities.                                     |
+| `TinyBlocks\BuildingBlocks\Event`     | The events, their records, their types, `Revision`, and translators. |
+| `TinyBlocks\BuildingBlocks\Upcast`    | The upcasters, `IntermediateEvent`, and `DefaultValues`.             |
+| `TinyBlocks\BuildingBlocks\Snapshot`  | The snapshots, their conditions, and the snapshotter.                |
+| `TinyBlocks\BuildingBlocks\Aggregate` | The aggregates, `AggregateVersion`, and `ModelVersion`.              |
 
-An identity is a [value object](https://github.com/tiny-blocks/value-object) that identifies an entity, so `equals`
-compares it by value. These types are in `TinyBlocks\BuildingBlocks\Entity`.
+The identities, the versions, the records, and the other small types are immutable value objects, so `equals` compares
+them by value.
 
-#### SingleIdentity
+The exceptions are in `TinyBlocks\BuildingBlocks\Exceptions`.
 
-An identity with one field, such as a text, an integer, or a type of [tiny-blocks/uuid](https://github.com/tiny-blocks/uuid),
-installed with this library. `identityValue` returns that field. When the field is an object, it must be a value object
-too. Any other object is compared by instance, and two identities with the same value would be different.
+### AggregateRoot
 
-```php
-$orderId->identityValue();                           # ord-1
-$orderId->equals(other: new OrderId(value: 'ord-1')); # true
-```
-
-#### CompoundIdentity
-
-An identity with several fields. `identityValue` returns all of them, keyed by property name.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\BuildingBlocks\Entity\CompoundIdentity;
-use TinyBlocks\BuildingBlocks\Entity\CompoundIdentityBehavior;
-
-final readonly class AppointmentId implements CompoundIdentity
-{
-    use CompoundIdentityBehavior;
-
-    public function __construct(public string $tenantId, public int $practitionerId)
-    {
-    }
-}
-
-$appointmentId = new AppointmentId(tenantId: 'tenant-1', practitionerId: 42);
-$appointmentId->identityValue(); # ['tenantId' => 'tenant-1', 'practitionerId' => 42]
-```
-
-#### UuidV7IdentityBehavior
-
-Gives a `SingleIdentity` that wraps a `UuidV7` of [tiny-blocks/uuid](https://github.com/tiny-blocks/uuid) its `from` and
-`generate`. `identityValue` returns the text. Add [JsonIdentityBehavior](#jsonidentitybehavior) to write it in JSON.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
-use TinyBlocks\BuildingBlocks\Entity\UuidV7IdentityBehavior;
-
-final readonly class InvoiceId implements SingleIdentity
-{
-    use UuidV7IdentityBehavior;
-}
-
-$invoiceId = InvoiceId::from(value: '0190B9A4-7A2C-7000-8000-000000000001');
-$invoiceId->identityValue(); # 0190b9a4-7a2c-7000-8000-000000000001
-
-InvoiceId::generate()->equals(other: $invoiceId); # false
-```
-
-`from` raises `TinyBlocks\Uuid\Exceptions\InvalidUuid` when the text is not a version 7 identifier.
-
-### Entities
-
-An entity is recognized by its identity, whatever its other fields are. Every aggregate is an entity, and an object
-inside an aggregate that needs an identity implements `Entity` and uses `EntityBehavior`.
-
-#### identityProperty
-
-The identity is read from the property `id`. Override this method when the property has another name.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\BuildingBlocks\Entity\Entity;
-use TinyBlocks\BuildingBlocks\Entity\EntityBehavior;
-use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
-use TinyBlocks\BuildingBlocks\Entity\SingleIdentityBehavior;
-
-final readonly class Sku implements SingleIdentity
-{
-    use SingleIdentityBehavior;
-
-    public function __construct(public string $value)
-    {
-    }
-}
-
-final class OrderLine implements Entity
-{
-    use EntityBehavior;
-
-    public function __construct(private Sku $sku, private(set) int $quantity)
-    {
-    }
-
-    protected function identityProperty(): string
-    {
-        return 'sku';
-    }
-}
-
-$line = new OrderLine(sku: new Sku(value: 'sku-1'), quantity: 2);
-$line->identityValue(); # sku-1
-```
-
-#### identity, identityName, and identityValue
-
-Return the identity object, the name of the property that holds it, and its raw value.
-
-```php
-$order->identity();      # OrderId
-$order->identityName();  # id
-$order->identityValue(); # ord-1
-```
-
-Every method that needs the identity raises `TinyBlocks\BuildingBlocks\Exceptions\MissingIdentityProperty` when the
-property does not exist.
-
-#### sameIdentityOf and identityEquals
-
-Compare the identity of the entity with the one of another entity, or with an identity.
-
-```php
-$other = Order::place(id: new OrderId(value: 'ord-1'), item: 'pen');
-$order->sameIdentityOf(other: $other);                      # true
-$order->identityEquals(other: new OrderId(value: 'ord-2')); # false
-```
-
-### Aggregates
-
-An aggregate is the entity that guards a group of objects, and the only one that a repository loads and stores.
-
-#### Choosing the interface
+An aggregate is the entity that guards a group of objects, and the only one that a repository loads and stores. It is an
+[Entity](#entity), and has the methods of that interface too. Choose one of the three interfaces:
 
 | Interface               | Use it when                                                     |
 |-------------------------|-----------------------------------------------------------------|
@@ -302,10 +168,13 @@ An aggregate is the entity that guards a group of objects, and the only one that
 | `EventualAggregateRoot` | The state is stored, and the events are published as a result.  |
 | `EventSourcingRoot`     | Only the events are stored, and the state is rebuilt from them. |
 
-All of them are in `TinyBlocks\BuildingBlocks\Aggregate`. The last two are different answers to what is the source of
-truth, so one aggregate cannot be both. Different aggregates of an application can use different ones.
+The last two extend `AggregateRoot`. They are different answers to what is the source of truth, so one aggregate cannot
+be both. Different aggregates of an application can use different ones.
 
-#### aggregateType
+When [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper) converts an aggregate to an array, it leaves out the
+version and the recorded events.
+
+#### AggregateRoot::aggregateType
 
 Returns the short class name. It is stored in each [EventRecord](#eventrecord), so renaming the class changes it.
 
@@ -313,175 +182,60 @@ Returns the short class name. It is stored in each [EventRecord](#eventrecord), 
 $order->aggregateType(); # Order
 ```
 
-#### aggregateVersion
+#### AggregateRoot::aggregateVersion
 
-Returns the number of the last recorded event. It starts at `0`, and each event adds one.
+Returns the number of the last recorded event, as an [AggregateVersion](#aggregateversion). It starts at `0`, and each
+event adds one. Store it with the state, and use it to find two processes that changed the same aggregate, as
+[AggregateRootBehavior::loadedVersion](#aggregaterootbehaviorloadedversion) explains.
 
 ```php
 $order->aggregateVersion()->value; # 1
 ```
 
-Store it with the state, and use it to find two processes that changed the same aggregate. **The library does not check
-it against the database.** Your repository has to refuse the write when the stored version is not `loadedVersion()`,
-the version before the recorded events. Read it before [pullEvents](#pullevents):
-`UPDATE orders SET aggregate_version = :current WHERE id = :id AND aggregate_version = :loaded`.
+#### AggregateRoot::modelVersion
 
-When [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper) converts an aggregate to an array, it leaves out the
-version and the recorded events.
-
-#### modelVersion
-
-Returns the version of the class, as `TinyBlocks\BuildingBlocks\Aggregate\ModelVersion`. The default is `0`. When the
-properties change and the stored states keep the old shape, override it to return `ModelVersion::of(value: 1)`, so that
-your migration code knows which shape it reads.
+Returns the version of the class, as a [ModelVersion](#modelversion). The default is `0`. When the properties change and
+the stored states keep the old shape, override it to return `ModelVersion::of(value: 1)`, so that your migration code
+knows which shape it reads.
 
 ```php
 $order->modelVersion()->value; # 0
 ```
 
-### Domain events
+### AggregateRootBehavior
 
-A domain event is a fact that happened in the domain. It carries only the data of that fact, implements `DomainEvent`,
-and uses `DomainEventBehavior`, which gives a default to all the methods but `eventType`.
+The trait that implements [AggregateRoot](#aggregateroot).
+[EventualAggregateRootBehavior](#eventualaggregaterootbehavior) and
+[EventSourcingRootBehavior](#eventsourcingrootbehavior) include it, so every aggregate has the method below.
 
-#### eventType
+#### AggregateRootBehavior::loadedVersion
 
-Returns the name that is stored with the event. It does not depend on the class name, so keep it when you rename the
-class. It starts with an uppercase letter and has only ASCII letters and digits, two characters at least.
-
-```php
-new OrderPlaced(item: 'book')->eventType(); # OrderPlaced
-```
-
-The library keeps the name in a `TinyBlocks\BuildingBlocks\Event\EventType`, with the text in the property `value`. To
-read a stored name, create one with `EventType::fromString`. `fromDomainEvent` and `fromIntegrationEvent` take the name
-from an event.
-
-```php
-EventType::fromString(value: 'OrderPlaced')->value; # OrderPlaced
-```
-
-The three raise `InvalidEventType` when the name is out of the format above.
-
-#### revision
-
-Returns the version of the fields of the event, as `TinyBlocks\BuildingBlocks\Event\Revision`. The default is `1`. When
-the fields change, override it to return `Revision::of(value: 2)`, and convert the events already stored with an
-[upcaster](#upcasting).
-
-```php
-new OrderPlaced(item: 'book')->revision()->value; # 1
-```
-
-#### occurredAt
-
-Returns the moment when the event happened. The default is `null`, and the event then gets the moment when it is
-recorded. Override it when the caller gives the moment, so that the aggregate does not read the clock.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\BuildingBlocks\Event\DomainEvent;
-use TinyBlocks\BuildingBlocks\Event\DomainEventBehavior;
-use TinyBlocks\BuildingBlocks\Utc;
-
-final readonly class OrderShipped implements DomainEvent
-{
-    use DomainEventBehavior;
-
-    public function __construct(public string $carrier, public Utc $shippedAt)
-    {
-    }
-
-    public function eventType(): string
-    {
-        return 'OrderShipped';
-    }
-
-    public function occurredAt(): Utc
-    {
-        return $this->shippedAt;
-    }
-}
-
-$event = new OrderShipped(carrier: 'DHL', shippedAt: Utc::fromIso8601(value: '2026-02-17T10:30:00+00:00'));
-$event->occurredAt()->toIso8601(); # 2026-02-17T10:30:00.000000+00:00
-```
-
-### Recording events
-
-An aggregate keeps the events it records in a buffer, until the repository takes them. `pullEvents` and `peekEvents`
-work the same in an event-sourced aggregate.
-
-#### pushEvent
-
-Records an event with the next version of the aggregate. It is protected: call it inside the methods of an
-`EventualAggregateRoot`, after they change the state.
-
-```php
-$this->pushEvent(event: new OrderPlaced(item: $item));
-```
-
-Raises `InvalidEventType` when [eventType](#eventtype) returns a name out of the format, and the version stays as it was.
-
-#### pullEvents
-
-Returns the recorded events and empties the buffer. Store the state and the events in the same transaction, or a failure
-between the two writes loses one of them.
+Returns the version that the aggregate had before the events that are still in the buffer.
 
 ```php
 $placed = Order::place(id: $orderId, item: 'book');
-$placed->pullEvents()->count(); # 1
-$placed->pullEvents()->count(); # 0
+$placed->loadedVersion()->value;    # 0
+$placed->aggregateVersion()->value; # 1
 ```
 
-The events are not returned twice, so load the aggregate again after a save or a rollback.
+**The library does not check the version against the database.** Your repository has to refuse the write when the stored
+version is not `loadedVersion()`. Read it before `pullEvents`, because it is the same as `aggregateVersion()` once the
+buffer is empty:
 
-#### peekEvents
-
-Returns the recorded events and keeps the buffer. Use it to look at them, such as in tests.
-
-```php
-$placed = Order::place(id: $orderId, item: 'book');
-$placed->peekEvents()->first()->event->item; # book
-$placed->pullEvents()->count();              # 1
+```sql
+UPDATE orders SET aggregate_version = :current WHERE id = :id AND aggregate_version = :loaded
 ```
 
-#### EventRecord
+### EventualAggregateRoot
 
-`pullEvents` and `peekEvents` return an `EventRecords`, a [collection](https://github.com/tiny-blocks/collection) of
-`EventRecord`. The record adds to the event what is needed to store it:
+An aggregate whose state is stored, and that publishes its events as a result. It keeps the events it records in a
+buffer, until the repository takes them. It is an [AggregateRoot](#aggregateroot), and has the methods of that interface
+too.
 
-| Property           | Content                                                                            |
-|--------------------|------------------------------------------------------------------------------------|
-| `id`               | A `Uuid`, a new `UuidV7` unless you give one.                                      |
-| `event`            | The domain event.                                                                  |
-| `revision`         | The `revision` of the event.                                                       |
-| `eventType`        | The `eventType` of the event.                                                      |
-| `occurredAt`       | The `occurredAt` of the event, or the moment when it was recorded, as [Utc](#utc). |
-| `aggregateId`      | The identity of the aggregate.                                                     |
-| `aggregateType`    | The type of the aggregate.                                                         |
-| `aggregateVersion` | The version of the aggregate after this event.                                     |
+It is rebuilt from its stored state without a call to its constructor. The next event continues from the version that is
+given.
 
-The aggregate builds the records. In tests, and when you read stored events, build one with `from`:
-
-```php
-$event = new OrderPlaced(item: 'book');
-$version = AggregateVersion::first();
-EventRecord::from(event: $event, aggregateId: $orderId, aggregateType: 'Order', aggregateVersion: $version);
-```
-
-`from` also takes `id` and `occurredAt`, to give a stored event its original values. `EventRecord` is in
-`TinyBlocks\BuildingBlocks\Event`.
-
-### Reloading an aggregate
-
-An `EventualAggregateRoot` is rebuilt from its stored state without a call to its constructor. The next event continues
-from the version that is given.
-
-#### reconstituteStrict
+#### EventualAggregateRoot::reconstituteStrict
 
 Rebuilds the aggregate and checks that every property has a value. Use it when the whole state is stored.
 
@@ -496,11 +250,12 @@ a private property with the same name as one of the aggregate, its key is `Fully
 hooks of the properties run, in the order of the keys, so a hook must accept a value that was already stored.
 
 Raises `IncompleteAggregateState` when a property is left without a value. A property that has a default value, or that
-has no type, is never reported.
+has no type, is never reported. The exception lists the others in its `propertyNames` property.
 
-#### reconstitutePartial
+#### EventualAggregateRoot::reconstitutePartial
 
-Takes the same arguments and skips that check. Use it when only a part of the state is stored.
+Rebuilds the aggregate as [EventualAggregateRoot::reconstituteStrict](#eventualaggregaterootreconstitutestrict) does,
+and skips the check. Use it when only a part of the state is stored.
 
 ```php
 $version = AggregateVersion::of(value: 7);
@@ -550,86 +305,49 @@ final class Invoice implements EventualAggregateRoot
 
 Keep the names and the types of the parameters, and set `recordedEvents` and `aggregateVersion` as above.
 
-### Integration events
+#### EventualAggregateRoot::pullEvents
 
-A translator turns a domain event, which changes with the model, into an integration event, which is the contract that
-other systems read. These types are in `TinyBlocks\BuildingBlocks\Event`.
-
-#### IntegrationEvent
-
-The event type is the short class name, so renaming the class changes the contract. Name it as the consumers call the
-fact, without a technical suffix. Override `revision` when the public fields change. The default is `1`, and it does not
-depend on the revision of the domain event.
+Returns the recorded events, as [EventRecords](#eventrecords), and empties the buffer. Store the state and the events in
+the same transaction, or a failure between the two writes loses one of them.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\BuildingBlocks\Event\EventRecord;
-use TinyBlocks\BuildingBlocks\Event\IntegrationEvent;
-use TinyBlocks\BuildingBlocks\Event\IntegrationEventBehavior;
-use TinyBlocks\BuildingBlocks\Event\IntegrationEventTranslator;
-use TinyBlocks\BuildingBlocks\Event\IntegrationEventTranslators;
-
-final readonly class PurchaseReceived implements IntegrationEvent
-{
-    use IntegrationEventBehavior;
-
-    public function __construct(public string $product)
-    {
-    }
-}
-
-final readonly class OrderPlacedTranslator implements IntegrationEventTranslator
-{
-    public function supports(EventRecord $record): bool
-    {
-        return $record->event instanceof OrderPlaced;
-    }
-
-    public function translate(EventRecord $record): IntegrationEvent
-    {
-        return new PurchaseReceived(product: $record->event->item);
-    }
-}
-
-$translators = IntegrationEventTranslators::createFrom(elements: [new OrderPlacedTranslator()]);
+$placed = Order::place(id: $orderId, item: 'book');
+$placed->pullEvents()->count(); # 1
+$placed->pullEvents()->count(); # 0
 ```
 
-#### IntegrationEventTranslator
+The events are not returned twice, so load the aggregate again after a save or a rollback.
 
-`supports` tells whether the translator handles a record, and `translate` returns the integration event. `translate` is
-called only for a record that `supports` accepted. Keep both free of side effects, such as a query or a request.
+#### EventualAggregateRoot::peekEvents
 
-#### findFor
-
-Returns the first translator that supports the record, or `null` when the event is internal and must not be published.
+Returns the recorded events, as [EventRecords](#eventrecords), and keeps the buffer. Use it to look at them, such as in
+tests.
 
 ```php
-$record = $records->first();
-$translators->findFor(record: $record)?->translate(record: $record)->product; # book
+$placed = Order::place(id: $orderId, item: 'book');
+$placed->peekEvents()->first()->event->item; # book
+$placed->pullEvents()->count();              # 1
 ```
 
-#### IntegrationEventRecord
+### EventualAggregateRootBehavior
 
-Has the same properties as [EventRecord](#eventrecord). The event, its type, and its revision come from the integration
-event. The others come from the original record, the `id` included, so consumers can use it to ignore a repeated event.
+The trait that implements [EventualAggregateRoot](#eventualaggregateroot).
 
-```php
-$event = $translators->findFor(record: $record)->translate(record: $record);
-$public = IntegrationEventRecord::from(eventRecord: $record, integrationEvent: $event);
-$public->eventType->value; # PurchaseReceived
-```
+#### EventualAggregateRootBehavior::pushEvent
 
-### Event sourcing
+Records an event with the next version of the aggregate. It is protected. Call it inside the methods of the aggregate,
+after they change the state, as `Order::place` does in the first example.
 
-An `EventSourcingRoot` stores only its events. It changes only through them, and its constructor is never called.
+Raises `InvalidEventType` when [DomainEvent::eventType](#domaineventeventtype) returns a name out of the format, and the
+version stays as it was.
 
-#### when
+### EventSourcingRoot
 
-Applies an event to the state and records it. It is protected, like `pushEvent`. The handler is the method named `when`
-followed by the `eventType` of the event.
+An aggregate that stores only its events. It changes only through them, and its constructor is never called. It is an
+[AggregateRoot](#aggregateroot), and has the methods of that interface too.
+
+A public method of the aggregate checks its rules and calls
+[EventSourcingRootBehavior::when](#eventsourcingrootbehaviorwhen), and a handler changes the state:
 
 ```php
 <?php
@@ -701,24 +419,9 @@ $cartRecords = $cart->pullEvents();
 $cart->productIds; # ['prod-1', 'prod-2']
 ```
 
-An event whose handler throws is not recorded. Inside the handler, `aggregateVersion` is still the version before the
-event. A handler must not record another event: `when` then raises `EventRecordedByHandler`.
+The next examples use this `Cart` and its variables.
 
-Raises `EventHandlerMethodNotFound` when the handler does not exist, and `InvalidEventType` like
-[pushEvent](#pushevent).
-
-#### eventHandlers
-
-Override it to choose the handlers yourself. Return a map from the class of each event to its handler:
-
-```php
-return [ProductAdded::class => $this->onProductAdded(...)];
-```
-
-A map that is not empty replaces the naming convention. `when` and `reconstitute` then raise `NoEventHandlerRegistered`
-for an event that is not in it.
-
-#### blank
+#### EventSourcingRoot::blank
 
 Creates the aggregate with an identity, no events, and the version `0`.
 
@@ -726,9 +429,9 @@ Creates the aggregate with an identity, no events, and the version `0`.
 Cart::blank(identity: $cartId)->aggregateVersion()->value; # 0
 ```
 
-#### reconstitute
+#### EventSourcingRoot::reconstitute
 
-Rebuilds the aggregate from its records, ordered by the aggregate version. Pass a [snapshot](#snapshots) to replay only
+Rebuilds the aggregate from its records, ordered by the aggregate version. Pass a [Snapshot](#snapshot) to replay only
 the records after it.
 
 ```php
@@ -744,62 +447,763 @@ Cart::reconstitute(records: $cartRecords, identity: $cartId)->productIds; # ['pr
 | A record with a compound identity, given a single one, or the opposite       | Is accepted                          |
 | A record or a snapshot of another aggregate type                             | Is not checked                       |
 
-Identities are compared as [belongsTo](#belongsto) does.
+Identities are compared as [Snapshot::belongsTo](#snapshotbelongsto) does.
 
-It raises `EventHandlerMethodNotFound` under the same condition as [when](#when).
+Raises `EventHandlerMethodNotFound` or `NoEventHandlerRegistered` when an event has no handler, by the rules of
+[EventSourcingRootBehavior::when](#eventsourcingrootbehaviorwhen) and
+[EventSourcingRoot::eventHandlers](#eventsourcingrooteventhandlers).
 
-### Snapshots
+#### EventSourcingRoot::eventHandlers
 
-A snapshot keeps the state of an event-sourced aggregate at one version, so that a reload does not replay all its
-events. These types are in `TinyBlocks\BuildingBlocks\Snapshot`, and the examples use the `Cart` above.
-
-#### Snapshot
-
-`fromAggregate` takes a snapshot, and `reconstitute` starts from it.
+Returns the handlers that you choose yourself. The default is an empty array, and the handlers are then found by their
+names. To choose them, return a map from the class of each event to its handler:
 
 ```php
-$snapshot = Snapshot::fromAggregate(aggregate: $cart);
-$cart->addProduct(productId: 'prod-3');
-$reloaded = Cart::reconstitute(records: $cart->pullEvents(), identity: $cartId, snapshot: $snapshot);
+return [ProductAdded::class => $this->onProductAdded(...)];
 ```
 
-Store these fields, and pass them to `Snapshot::restore`, which has parameters with the same names. Write the state with
-[tiny-blocks/mapper](https://github.com/tiny-blocks/mapper), because `json_encode` drops the private properties of the
-objects in it.
+A map that is not empty replaces the naming convention. `when` and `reconstitute` then raise `NoEventHandlerRegistered`
+for an event that is not in it.
 
-| Method               | Returns                                                                                |
-|----------------------|----------------------------------------------------------------------------------------|
-| `createdAt()`        | The moment when it was taken, as [Utc](#utc).                                          |
-| `aggregateId()`      | The `identityValue` of the aggregate. Restore the same value, not the bytes of a UUID. |
-| `aggregateType()`    | The type of the aggregate.                                                             |
-| `aggregateState()`   | What [snapshotState](#snapshotstate-and-applysnapshot) returned.                       |
-| `aggregateVersion()` | The version of the aggregate.                                                          |
+#### EventSourcingRoot::pullEvents
 
-#### snapshotState and applySnapshot
+Returns the recorded events and empties the buffer, by the rules of
+[EventualAggregateRoot::pullEvents](#eventualaggregaterootpullevents).
 
-`snapshotState` returns the state to keep. By default, it has every property that has a value, the identity and the
-private ones included. **Override it to leave out secrets**, and services such as a logger:
+#### EventSourcingRoot::peekEvents
+
+Returns the recorded events and keeps the buffer, as
+[EventualAggregateRoot::peekEvents](#eventualaggregaterootpeekevents) does.
+
+#### EventSourcingRoot::snapshotState
+
+Returns the state to keep in a [Snapshot](#snapshot). By default, it has every property that has a value, the identity
+and the private ones included. **Override it to leave out secrets**, and services such as a logger:
 
 ```php
 return ['productIds' => $this->productIds];
 ```
 
-`applySnapshot` has no default. It copies the state of the snapshot to the properties, as `Cart` does above. The values
-are in the snapshot as they are, objects included, so rebuild them there when your store returns another form.
+#### EventSourcingRoot::applySnapshot
 
-#### belongsTo
+Copies the state of a snapshot to the properties, as `Cart` does above. It has no default. The values are in the
+snapshot as they are, objects included, so rebuild them there when your store returns another form.
 
-Tells whether the snapshot was taken from an aggregate with that identity. The values are compared by their text, so an
-integer that the store returns as text still matches.
+### EventSourcingRootBehavior
+
+The trait that implements [EventSourcingRoot](#eventsourcingroot), except `applySnapshot`.
+
+#### EventSourcingRootBehavior::when
+
+Applies an event to the state and records it. It is protected. Call it inside the methods of the aggregate. The handler
+is the method named `when` followed by the `eventType` of the event, unless
+[EventSourcingRoot::eventHandlers](#eventsourcingrooteventhandlers) gives another one.
+
+An event whose handler throws is not recorded. Inside the handler, `aggregateVersion` is still the version before the
+event.
+
+Raises `EventHandlerMethodNotFound` when the handler does not exist, and `InvalidEventType` when
+[DomainEvent::eventType](#domaineventeventtype) returns a name out of the format. A handler must not record another
+event. `when` then raises `EventRecordedByHandler`, and the aggregate must be discarded, since its state may have
+changed.
+
+### AggregateVersion
+
+The number of the last event of an aggregate, from `0`. Read it from the property `value`. It is an [Ordinal](#ordinal),
+and has the methods of [OrdinalBehavior](#ordinalbehavior) too.
+
+#### AggregateVersion::of
+
+Creates a version from a number.
+
+```php
+AggregateVersion::of(value: 5)->value; # 5
+```
+
+Raises `InvalidAggregateVersion` when the number is below `0`.
+
+#### AggregateVersion::initial
+
+Creates the version `0`, of an aggregate without events.
+
+```php
+AggregateVersion::initial()->value; # 0
+```
+
+#### AggregateVersion::first
+
+Creates the version `1`, of the first event.
+
+```php
+AggregateVersion::first()->value; # 1
+```
+
+#### AggregateVersion::next
+
+Returns the version after this one.
+
+```php
+AggregateVersion::of(value: 5)->next()->value; # 6
+```
+
+#### AggregateVersion::toJson
+
+Returns the number as JSON.
+
+```php
+AggregateVersion::of(value: 5)->toJson(); # 5
+```
+
+### ModelVersion
+
+The version of the class of an aggregate, from `0`. Read it from the property `value`. It is an [Ordinal](#ordinal), and
+has the methods of [OrdinalBehavior](#ordinalbehavior) too.
+
+#### ModelVersion::of
+
+Creates a version from a number.
+
+```php
+ModelVersion::of(value: 1)->value; # 1
+```
+
+Raises `InvalidModelVersion` when the number is below `0`.
+
+#### ModelVersion::initial
+
+Creates the version `0`, the default of [AggregateRoot::modelVersion](#aggregaterootmodelversion).
+
+```php
+ModelVersion::initial()->value; # 0
+```
+
+#### ModelVersion::toJson
+
+Returns the number as JSON.
+
+```php
+ModelVersion::of(value: 1)->toJson(); # 1
+```
+
+### Entity
+
+An object that is recognized by its identity, whatever its other fields are. Every aggregate is an entity. An object
+inside an aggregate that needs an identity implements `Entity` and uses [EntityBehavior](#entitybehavior).
+
+Every method that needs the identity raises `MissingIdentityProperty` when the property that holds it does not exist.
+
+#### Entity::identity
+
+Returns the identity object.
+
+```php
+$order->identity()->equals(other: $orderId); # true
+```
+
+#### Entity::identityName
+
+Returns the name of the property that holds the identity.
+
+```php
+$order->identityName(); # id
+```
+
+#### Entity::identityValue
+
+Returns the raw value of the identity, which [Identity::identityValue](#identityidentityvalue) describes.
+
+```php
+$order->identityValue(); # ord-1
+```
+
+#### Entity::sameIdentityOf
+
+Tells whether another entity has the same identity.
+
+```php
+$other = Order::place(id: new OrderId(value: 'ord-1'), item: 'pen');
+$order->sameIdentityOf(other: $other); # true
+```
+
+#### Entity::identityEquals
+
+Tells whether the identity of the entity is equal to the one that is given.
+
+```php
+$order->identityEquals(other: new OrderId(value: 'ord-2')); # false
+```
+
+### EntityBehavior
+
+The trait that implements [Entity](#entity). It reads the identity from the property `id`. Override the protected method
+`identityProperty` when the property has another name.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\BuildingBlocks\Entity\Entity;
+use TinyBlocks\BuildingBlocks\Entity\EntityBehavior;
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentityBehavior;
+
+final readonly class Sku implements SingleIdentity
+{
+    use SingleIdentityBehavior;
+
+    public function __construct(public string $value)
+    {
+    }
+}
+
+final class OrderLine implements Entity
+{
+    use EntityBehavior;
+
+    public function __construct(private Sku $sku, private(set) int $quantity)
+    {
+    }
+
+    protected function identityProperty(): string
+    {
+        return 'sku';
+    }
+}
+
+$line = new OrderLine(sku: new Sku(value: 'sku-1'), quantity: 2);
+$line->identityValue(); # sku-1
+```
+
+### Identity
+
+The interface of every identity. An identity is a [value object](https://github.com/tiny-blocks/value-object) that
+identifies an entity, so `equals` compares it by value. Implement [SingleIdentity](#singleidentity) or
+[CompoundIdentity](#compoundidentity), which extend it.
+
+#### Identity::identityValue
+
+Returns the raw value of the identity: the field of a single identity, or an array with the fields of a compound one.
+
+```php
+$orderId->identityValue(); # ord-1
+```
+
+### SingleIdentity
+
+An [Identity](#identity) with one field, such as a text, an integer, or a type of
+[tiny-blocks/uuid](https://github.com/tiny-blocks/uuid), installed with this library.
+
+```php
+$orderId->equals(other: new OrderId(value: 'ord-1')); # true
+```
+
+When the field is an object, it must be a value object too. Any other object is compared by instance, and two identities
+with the same value would be different.
+
+### SingleIdentityBehavior
+
+The trait that implements [SingleIdentity](#singleidentity), as `OrderId` does in the first example.
+
+### CompoundIdentity
+
+An [Identity](#identity) with several fields. `identityValue` returns all of them, keyed by property name.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\BuildingBlocks\Entity\CompoundIdentity;
+use TinyBlocks\BuildingBlocks\Entity\CompoundIdentityBehavior;
+
+final readonly class AppointmentId implements CompoundIdentity
+{
+    use CompoundIdentityBehavior;
+
+    public function __construct(public string $tenantId, public int $practitionerId)
+    {
+    }
+}
+
+$appointmentId = new AppointmentId(tenantId: 'tenant-1', practitionerId: 42);
+$appointmentId->identityValue(); # ['tenantId' => 'tenant-1', 'practitionerId' => 42]
+```
+
+### CompoundIdentityBehavior
+
+The trait that implements [CompoundIdentity](#compoundidentity), as `AppointmentId` does above.
+
+### UuidV7IdentityBehavior
+
+The trait that implements a [SingleIdentity](#singleidentity) over a `UuidV7` of
+[tiny-blocks/uuid](https://github.com/tiny-blocks/uuid). `identityValue` returns the text. Add
+[JsonIdentityBehavior](#jsonidentitybehavior) to write it in JSON.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
+use TinyBlocks\BuildingBlocks\Entity\UuidV7IdentityBehavior;
+
+final readonly class InvoiceId implements SingleIdentity
+{
+    use UuidV7IdentityBehavior;
+}
+
+$invoiceId = InvoiceId::from(value: '0190B9A4-7A2C-7000-8000-000000000001');
+$invoiceId->identityValue(); # 0190b9a4-7a2c-7000-8000-000000000001
+```
+
+#### UuidV7IdentityBehavior::from
+
+Creates the identity from the text of a version 7 identifier, as in the example above.
+
+Raises `TinyBlocks\Uuid\Exceptions\InvalidUuid` when the text is not a version 7 identifier.
+
+#### UuidV7IdentityBehavior::generate
+
+Creates the identity with a new version 7 identifier.
+
+```php
+InvoiceId::generate()->equals(other: InvoiceId::generate()); # false
+```
+
+Raises `Random\RandomException` when the system has no source of random bytes.
+
+### JsonIdentityBehavior
+
+The trait that writes an identity of yours in JSON: its value, or an object when it is compound. Without it,
+`json_encode` writes an object with only the public properties.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\BuildingBlocks\Entity\JsonIdentityBehavior;
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
+use TinyBlocks\BuildingBlocks\Entity\SingleIdentityBehavior;
+
+final readonly class CustomerId implements SingleIdentity, JsonSerializable
+{
+    use SingleIdentityBehavior;
+    use JsonIdentityBehavior;
+
+    public function __construct(private string $value)
+    {
+    }
+}
+
+$customerId = new CustomerId(value: 'cus-1');
+
+$customerId->toJson();                      # "cus-1"
+json_encode(['customerId' => $customerId]); # {"customerId":"cus-1"}
+```
+
+A single field whose type is an interface, such as `Uuid`, is still written as an object with the name of the property.
+
+#### JsonIdentityBehavior::toJson
+
+Returns the identity as JSON, the same that `json_encode` writes.
+
+`TinyBlocks\Mapper\MappableBehavior` also has `toJson`. An identity that uses both traits says which one it keeps, with
+`insteadof`.
+
+Raises `JsonException` when a value cannot be written in JSON, such as a text that is not valid UTF-8.
+
+### DomainEvent
+
+A fact that happened in the domain. It carries only the data of that fact. Implement this interface and use
+[DomainEventBehavior](#domaineventbehavior).
+
+#### DomainEvent::eventType
+
+Returns the name that is stored with the event. It does not depend on the class name, so keep it when you rename the
+class. It starts with an uppercase letter and has only ASCII letters and digits, two characters at least.
+
+```php
+new OrderPlaced(item: 'book')->eventType(); # OrderPlaced
+```
+
+#### DomainEvent::revision
+
+Returns the version of the fields of the event, as a [Revision](#revision). The default is `1`. When the fields change,
+override it to return `Revision::of(value: 2)`, and convert the events already stored with an [upcaster](#upcaster).
+
+```php
+new OrderPlaced(item: 'book')->revision()->value; # 1
+```
+
+#### DomainEvent::occurredAt
+
+Returns the moment when the event happened, as a [Utc](#utc). The default is `null`, and the event then gets the moment
+when it is recorded. Override it when the caller gives the moment, so that the aggregate does not read the clock.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\BuildingBlocks\Event\DomainEvent;
+use TinyBlocks\BuildingBlocks\Event\DomainEventBehavior;
+use TinyBlocks\BuildingBlocks\Utc;
+
+final readonly class OrderShipped implements DomainEvent
+{
+    use DomainEventBehavior;
+
+    public function __construct(public string $carrier, public Utc $shippedAt)
+    {
+    }
+
+    public function eventType(): string
+    {
+        return 'OrderShipped';
+    }
+
+    public function occurredAt(): Utc
+    {
+        return $this->shippedAt;
+    }
+}
+
+$event = new OrderShipped(carrier: 'DHL', shippedAt: Utc::fromIso8601(value: '2026-02-17T10:30:00+00:00'));
+$event->occurredAt()->toIso8601(); # 2026-02-17T10:30:00.000000+00:00
+```
+
+### DomainEventBehavior
+
+The trait that gives a default to all the methods of [DomainEvent](#domainevent) but `eventType`.
+
+### EventType
+
+The stored name of an event, in the format of [DomainEvent::eventType](#domaineventeventtype). Read it from the property
+`value`.
+
+Every method that creates one raises `InvalidEventType` when the name is out of that format.
+
+#### EventType::fromString
+
+Creates a type from a stored name.
+
+```php
+EventType::fromString(value: 'OrderPlaced')->value; # OrderPlaced
+```
+
+#### EventType::fromDomainEvent
+
+Creates a type from the `eventType` of a domain event.
+
+```php
+EventType::fromDomainEvent(event: new OrderPlaced(item: 'book'))->value; # OrderPlaced
+```
+
+#### EventType::fromIntegrationEvent
+
+Creates a type from the short class name of an [IntegrationEvent](#integrationevent).
+
+```php
+EventType::fromIntegrationEvent(event: new PurchaseReceived(product: 'book'))->value; # PurchaseReceived
+```
+
+#### EventType::toJson
+
+Returns the name as JSON.
+
+```php
+EventType::fromString(value: 'OrderPlaced')->toJson(); # "OrderPlaced"
+```
+
+### Revision
+
+The version of the fields of an event, from `1`. Read it from the property `value`. It is an [Ordinal](#ordinal), and
+has the methods of [OrdinalBehavior](#ordinalbehavior) too.
+
+#### Revision::of
+
+Creates a revision from a number.
+
+```php
+Revision::of(value: 2)->value; # 2
+```
+
+Raises `InvalidRevision` when the number is below `1`.
+
+#### Revision::initial
+
+Creates the revision `1`, the default of an event.
+
+```php
+Revision::initial()->value; # 1
+```
+
+#### Revision::toJson
+
+Returns the number as JSON.
+
+```php
+Revision::of(value: 2)->toJson(); # 2
+```
+
+### EventRecord
+
+A recorded event, with what is needed to store it.
+
+| Property           | Content                                                                        |
+|--------------------|--------------------------------------------------------------------------------|
+| `id`               | A `Uuid`, a new `UuidV7` unless you give one.                                  |
+| `event`            | The domain event.                                                              |
+| `revision`         | The `revision` of the event.                                                   |
+| `eventType`        | The `eventType` of the event.                                                  |
+| `occurredAt`       | The `occurredAt` of the event, or the moment when it was recorded, as a `Utc`. |
+| `aggregateId`      | The identity of the aggregate.                                                 |
+| `aggregateType`    | The type of the aggregate.                                                     |
+| `aggregateVersion` | The version of the aggregate after this event.                                 |
+
+To write it in JSON, see [EventRecords::toJson](#eventrecordstojson).
+
+#### EventRecord::from
+
+Creates a record. The aggregate builds its own, so use it in tests, and when you read stored events.
+
+```php
+$event = new OrderPlaced(item: 'book');
+$version = AggregateVersion::first();
+EventRecord::from(event: $event, aggregateId: $orderId, aggregateType: 'Order', aggregateVersion: $version);
+```
+
+It also takes `id` and `occurredAt`, to give a stored event its original values.
+
+Raises `InvalidEventType` when the `eventType` of the event is out of the format. Raises `Random\RandomException` when
+no `id` is given and the system has no source of random bytes.
+
+### EventRecords
+
+A [collection](https://github.com/tiny-blocks/collection) of [EventRecord](#eventrecord), in the order they were
+recorded. It has the methods of `Collection` too.
+
+#### EventRecords::toJson
+
+Returns a list with one object per record, the event included.
+
+```php
+$records->map(static fn(EventRecord $record): string => $record->event->item)->toJson(); # ["book"]
+```
+
+After `filter` or `slice`, the collection keeps the keys, so it is written as an object. `discardingKeys`, or `toJson`
+with `KeyPreservation::DISCARD`, makes it a list again.
+
+An event is written with **every property, the private ones included**. Mark with `TinyBlocks\Mapper\Transient` what
+must stay out, such as a secret. An event with a single property is written as the value of that property, unless that
+value is an object with several fields, which keeps the name.
+
+**`json_encode` of a single `EventRecord` or `IntegrationEventRecord` does not follow this.** It writes every public
+property of the event, the ones marked with `Transient` included. Encode an `EventRecords`, or use the mapper.
+
+Raises `JsonException` when a value cannot be written in JSON, such as a text that is not valid UTF-8.
+
+### IntegrationEvent
+
+The contract that other systems read. An [IntegrationEventTranslator](#integrationeventtranslator) makes it from a
+domain event, which changes with the model. Implement this interface and use
+[IntegrationEventBehavior](#integrationeventbehavior).
+
+The event type is the short class name, so renaming the class changes the contract. Name it as the consumers call the
+fact, without a technical suffix.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\BuildingBlocks\Event\EventRecord;
+use TinyBlocks\BuildingBlocks\Event\IntegrationEvent;
+use TinyBlocks\BuildingBlocks\Event\IntegrationEventBehavior;
+use TinyBlocks\BuildingBlocks\Event\IntegrationEventTranslator;
+use TinyBlocks\BuildingBlocks\Event\IntegrationEventTranslators;
+
+final readonly class PurchaseReceived implements IntegrationEvent
+{
+    use IntegrationEventBehavior;
+
+    public function __construct(public string $product)
+    {
+    }
+}
+
+final readonly class OrderPlacedTranslator implements IntegrationEventTranslator
+{
+    public function supports(EventRecord $record): bool
+    {
+        return $record->event instanceof OrderPlaced;
+    }
+
+    public function translate(EventRecord $record): IntegrationEvent
+    {
+        return new PurchaseReceived(product: $record->event->item);
+    }
+}
+
+$translators = IntegrationEventTranslators::createFrom(elements: [new OrderPlacedTranslator()]);
+```
+
+#### IntegrationEvent::revision
+
+Returns the version of the public fields, as a [Revision](#revision). The default is `1`, and it does not depend on the
+revision of the domain event. Override it when the public fields change.
+
+```php
+new PurchaseReceived(product: 'book')->revision()->value; # 1
+```
+
+### IntegrationEventBehavior
+
+The trait that gives [IntegrationEvent::revision](#integrationeventrevision) its default.
+
+### IntegrationEventTranslator
+
+The interface that turns a domain event into an [IntegrationEvent](#integrationevent). Implement it for each event that
+leaves the application, as `OrderPlacedTranslator` above. Keep both methods free of side effects, such as a query or a
+request.
+
+#### IntegrationEventTranslator::supports
+
+Returns whether the translator handles a record.
+
+#### IntegrationEventTranslator::translate
+
+Returns the integration event of a record. It is called only for a record that `supports` accepted.
+
+### IntegrationEventTranslators
+
+A [collection](https://github.com/tiny-blocks/collection) of translators. It has the methods of `Collection` too.
+
+#### IntegrationEventTranslators::findFor
+
+Returns the first translator that supports the record, or `null` when the event is internal and must not be published.
+
+```php
+$record = $records->first();
+$translators->findFor(record: $record)?->translate(record: $record)->product; # book
+```
+
+### IntegrationEventRecord
+
+A record with the same properties as [EventRecord](#eventrecord). The event, its type, and its revision come from the
+integration event. The others come from the original record, the `id` included, so consumers can use it to ignore a
+repeated event.
+
+#### IntegrationEventRecord::from
+
+Creates a record from the original one and the integration event.
+
+```php
+$event = $translators->findFor(record: $record)->translate(record: $record);
+$public = IntegrationEventRecord::from(eventRecord: $record, integrationEvent: $event);
+$public->eventType->value; # PurchaseReceived
+```
+
+Raises `InvalidEventType` when the class name of the event is out of the format of
+[DomainEvent::eventType](#domaineventeventtype).
+
+### Snapshot
+
+The state of an event-sourced aggregate at one version, so that a reload does not replay all its events. The examples
+use the `Cart` of [EventSourcingRoot](#eventsourcingroot).
+
+#### Snapshot::fromAggregate
+
+Takes a snapshot of an aggregate. [EventSourcingRoot::reconstitute](#eventsourcingrootreconstitute) starts from it, and
+needs only the records after it.
+
+```php
+$snapshot = Snapshot::fromAggregate(aggregate: $cart);
+$reloaded = Cart::reconstitute(records: [], identity: $cartId, snapshot: $snapshot);
+$reloaded->productIds; # ['prod-1', 'prod-2']
+```
+
+#### Snapshot::restore
+
+Creates a snapshot from its stored fields. The parameters have the names of the five methods below that return them, so
+store what those methods give.
+
+Write the state with [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper), because `json_encode` drops the
+private properties of the objects in it.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\BuildingBlocks\Aggregate\AggregateVersion;
+use TinyBlocks\BuildingBlocks\Snapshot\Snapshot;
+use TinyBlocks\BuildingBlocks\Utc;
+
+$stored = Snapshot::restore(
+    aggregateType: 'Cart',
+    createdAt: Utc::fromIso8601(value: '2026-02-17T10:30:00+00:00'),
+    aggregateId: 'cart-1',
+    aggregateState: ['productIds' => ['prod-1', 'prod-2']],
+    aggregateVersion: AggregateVersion::of(value: 2)
+);
+$stored->aggregateId(); # cart-1
+```
+
+#### Snapshot::belongsTo
+
+Tells whether the snapshot was taken from an aggregate with that identity.
 
 ```php
 $snapshot->belongsTo(identity: new CartId(value: 'cart-2')); # false
 ```
 
-#### Snapshotter
+The values are compared by their text, so an integer that the store returns as text still matches. A UUID matches in any
+of its text forms, and as its 16 bytes. A compound identity is compared field by field, and a field that is missing or
+`null` on one side is not compared.
 
-Implement it to store snapshots. `SnapshotterBehavior` gives it `take`, which takes the snapshot of an aggregate and
-passes it to your `persist` method.
+#### Snapshot::createdAt
+
+Returns the moment when the snapshot was taken, as a [Utc](#utc).
+
+#### Snapshot::aggregateId
+
+Returns the `identityValue` of the aggregate. Restore the same value. When the store gives back the bytes of a UUID,
+[Snapshot::belongsTo](#snapshotbelongsto) still matches, but this method returns those bytes.
+
+#### Snapshot::aggregateType
+
+Returns the type of the aggregate.
+
+#### Snapshot::aggregateState
+
+Returns the state that [EventSourcingRoot::snapshotState](#eventsourcingrootsnapshotstate) gave.
+
+#### Snapshot::aggregateVersion
+
+Returns the version of the aggregate, as an [AggregateVersion](#aggregateversion).
+
+### Snapshotter
+
+The interface of a class that stores snapshots. Implement it with [SnapshotterBehavior](#snapshotterbehavior).
+
+#### Snapshotter::take
+
+Takes the snapshot of an aggregate and stores it.
+
+```php
+$snapshotter->take(aggregate: $cart);
+$snapshotter->latest->aggregateState()['productIds']; # ['prod-1', 'prod-2']
+```
+
+Here `$snapshotter` is the one of the next example.
+
+### SnapshotterBehavior
+
+The trait that gives [Snapshotter::take](#snapshottertake). It passes the snapshot to your protected method `persist`,
+which stores it.
 
 ```php
 <?php
@@ -825,34 +1229,10 @@ final class InMemorySnapshotter implements Snapshotter
 $snapshotter = new InMemorySnapshotter();
 ```
 
-```php
-$snapshotter->take(aggregate: $cart);
-$snapshotter->latest->aggregateState()['productIds']; # ['prod-1', 'prod-2', 'prod-3']
-```
+### SnapshotCondition
 
-#### SnapshotCondition
-
-Decides when to take a snapshot.
-
-| Condition                       | `shouldSnapshot(aggregate:)` returns `true` |
-|---------------------------------|---------------------------------------------|
-| `SnapshotEvery::events(count:)` | Every `count` events.                       |
-| `SnapshotNever::create()`       | Never.                                      |
-
-```php
-$cart->addProduct(productId: 'prod-4');
-SnapshotEvery::events(count: 2)->shouldSnapshot(aggregate: $cart); # true
-```
-
-Ask it once for each save, before `pullEvents`, and keep the answer. Take the snapshot after the commit, or in the same
-transaction when it is stored in the same database, or a rollback leaves a snapshot of events that were not stored.
-
-After `pullEvents`, `SnapshotEvery` sees only the current version, and misses a multiple of `count` that several events
-jumped over.
-
-Raises `InvalidSnapshotCount` when `count` is below `1`.
-
-Implement the interface for a rule of your own:
+The interface that decides when to take a snapshot. The library has [SnapshotEvery](#snapshotevery) and
+[SnapshotNever](#snapshotnever). Implement it for a rule of your own:
 
 ```php
 <?php
@@ -874,15 +1254,59 @@ final readonly class WhenProductIsAdded implements SnapshotCondition
 }
 ```
 
-### Upcasting
+#### SnapshotCondition::shouldSnapshot
 
-An upcaster converts the payload of an old event revision to the next one after it is read, and the stored data does not
-change. These types are in `TinyBlocks\BuildingBlocks\Upcast`.
+Returns whether a snapshot of the aggregate must be taken now.
 
-#### SingleUpcasterBehavior
+Ask it once for each save, before `pullEvents`, and keep the answer. Take the snapshot after the commit, or in the same
+transaction when it is stored in the same database, or a rollback leaves a snapshot of events that were not stored.
 
-Gives an `Upcaster` the check of the type and the revision, declared in three constants. Write only `rewrite`, which
-receives the old payload and returns the new one.
+### SnapshotEvery
+
+A [SnapshotCondition](#snapshotcondition) that takes a snapshot every number of events.
+
+#### SnapshotEvery::events
+
+Creates the condition with the number of events between two snapshots.
+
+```php
+SnapshotEvery::events(count: 2)->shouldSnapshot(aggregate: $cart); # true
+SnapshotEvery::events(count: 3)->shouldSnapshot(aggregate: $cart); # false
+```
+
+After `pullEvents`, it sees only the current version, and misses a multiple of `count` that several events jumped over.
+
+Raises `InvalidSnapshotCount` when `count` is below `1`.
+
+### SnapshotNever
+
+A [SnapshotCondition](#snapshotcondition) that never takes a snapshot.
+
+#### SnapshotNever::create
+
+Creates the condition.
+
+```php
+SnapshotNever::create()->shouldSnapshot(aggregate: $cart); # false
+```
+
+### Upcaster
+
+The interface that converts the payload of an old event revision to the next one after it is read. The stored data does
+not change. Implement it with [SingleUpcasterBehavior](#singleupcasterbehavior), or yourself, when the rule does not fit
+in the three constants of the trait.
+
+#### Upcaster::upcast
+
+Returns the event with the new values, made with
+[IntermediateEvent::withSerializedEvent](#intermediateeventwithserializedevent) and
+[IntermediateEvent::withRevision](#intermediateeventwithrevision), or the event as it came when the upcaster does not
+apply.
+
+### SingleUpcasterBehavior
+
+The trait that gives an [Upcaster](#upcaster) the check of the type and the revision, declared in three constants. Write
+only the protected method `rewrite`, which receives the old payload and returns the new one.
 
 ```php
 <?php
@@ -924,136 +1348,154 @@ $current->revision->value; # 2
 $current->serializedEvent; # ['productId' => 'prod-1', 'quantity' => 1]
 ```
 
-#### chain
+The next examples use these variables.
+
+### Upcasters
+
+A [collection](https://github.com/tiny-blocks/collection) of upcasters. It has the methods of `Collection` too.
+
+#### Upcasters::chain
 
 Passes an event through the upcasters once, in the order they were given. Give revision 1 to 2 before 2 to 3. An event
 of another type or revision passes unchanged.
 
-#### upcast
-
-Converts one `IntermediateEvent`, and returns another. Implement it yourself, without the trait, when the rule does not
-fit in the three constants. Return the event as it came when it does not apply, or a copy with the new values:
-
 ```php
-return $event->withSerializedEvent(serializedEvent: $payload)->withRevision(revision: Revision::of(value: 3));
+$upcasters->chain(event: $stored)->revision->value;  # 2
+$upcasters->chain(event: $current)->revision->value; # 2
 ```
 
-#### DefaultValues
+### IntermediateEvent
 
-Returns an empty value for each primitive type, to fill a field that old events do not have.
+A stored event on its way through the upcasters. It has the properties `type`, `revision`, and `serializedEvent`, which
+is the payload as an array. It is also a `Mappable` of [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper).
+
+#### IntermediateEvent::from
+
+Creates an event from its type, revision, and payload, as in the example of
+[SingleUpcasterBehavior](#singleupcasterbehavior).
+
+#### IntermediateEvent::withRevision
+
+Returns a copy with another revision.
+
+```php
+$stored->withRevision(revision: Revision::of(value: 3))->revision->value; # 3
+```
+
+#### IntermediateEvent::withSerializedEvent
+
+Returns a copy with another payload.
+
+```php
+$stored->withSerializedEvent(serializedEvent: ['productId' => 'prod-2'])->serializedEvent; # ['productId' => 'prod-2']
+```
+
+#### IntermediateEvent::matches
+
+Tells whether the event has both the type and the revision that are given.
+
+```php
+$stored->matches(type: 'ProductAdded', revision: 1); # true
+```
+
+### DefaultValues
+
+The empty values of the primitive types, to fill a field that old events do not have.
+
+#### DefaultValues::get
+
+Returns the empty value of each type, keyed by its name.
 
 ```php
 DefaultValues::get(); # ['int' => 0, 'bool' => false, 'array' => [], 'float' => 0.0, 'string' => '']
 ```
 
-### Value types
+### Utc
 
-These types are immutable, and `equals` compares them by value.
+A moment in UTC, with microseconds.
 
-#### Utc
+#### Utc::now
 
-`TinyBlocks\BuildingBlocks\Utc` is a moment in UTC, with microseconds. Any offset is converted.
+Creates the current moment.
 
-| Method                  | Returns                                                                                |
-|-------------------------|----------------------------------------------------------------------------------------|
-| `now()`                 | The current moment.                                                                    |
-| `fromIso8601(value:)`   | The moment of an ISO 8601 text, with or without a fraction of a second.                |
-| `fromInstant(instant:)` | The moment of an `Instant` of [tiny-blocks/time](https://github.com/tiny-blocks/time). |
-| `toIso8601()`           | The text, always with six fractional digits.                                           |
-| `toInstant()`           | The same moment, as an `Instant`.                                                      |
+#### Utc::fromIso8601
+
+Creates the moment of an ISO 8601 text, with or without a fraction of a second. Any offset is converted.
 
 ```php
 Utc::fromIso8601(value: '2026-02-17T07:30:00-03:00')->toIso8601(); # 2026-02-17T10:30:00.000000+00:00
+Utc::fromIso8601(value: '2026-02-17 10:30:00')->toIso8601();       # 2026-02-17T10:30:00.000000+00:00
 ```
 
-`fromIso8601` raises `InvalidUtc` when the text is not valid.
+As the second line shows, the form that databases return, with a space and no offset, is read as UTC.
 
-#### AggregateVersion, ModelVersion, and Revision
+Raises `InvalidUtc` when the text is not valid.
 
-Integers with an order, read from the property `value`.
+#### Utc::fromInstant
 
-| Type               | Lowest value | Created with                                     | Raises below the lowest value |
-|--------------------|--------------|--------------------------------------------------|-------------------------------|
-| `AggregateVersion` | `0`          | `of`, `initial` (`0`), `first` (`1`), and `next` | `InvalidAggregateVersion`     |
-| `ModelVersion`     | `0`          | `of` and `initial` (`0`)                         | `InvalidModelVersion`         |
-| `Revision`         | `1`          | `of` and `initial` (`1`)                         | `InvalidRevision`             |
+Creates the moment of an `Instant` of [tiny-blocks/time](https://github.com/tiny-blocks/time).
+
+#### Utc::toInstant
+
+Returns the same moment, as an `Instant`.
+
+#### Utc::toIso8601
+
+Returns the text, always with six fractional digits.
 
 ```php
-$version = AggregateVersion::of(value: 5);
-$version->isAfter(other: AggregateVersion::first()); # true
-$version->next()->value;                             # 6
+Utc::fromIso8601(value: '2026-02-17T10:30:00.5+00:00')->toIso8601(); # 2026-02-17T10:30:00.500000+00:00
 ```
 
-`isAfter` and `isBefore` come from `OrdinalBehavior`, and compare two values of the same type. A type of your own gets
-them by implementing `TinyBlocks\BuildingBlocks\Ordinal` and using that trait.
+#### Utc::toJson
 
-### JSON
-
-`json_encode` and [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper), installed with this library, write the
-same structure.
-
-#### Written forms
-
-| Type                                           | JSON                                                   |
-|------------------------------------------------|--------------------------------------------------------|
-| `EventType`                                    | Text.                                                  |
-| `Utc`                                          | ISO 8601 text, with microseconds.                      |
-| `Revision`, `ModelVersion`, `AggregateVersion` | Integer.                                               |
-| `EventRecords`                                 | A list with one object per record, the event included. |
-
-Each type of the table also has `toJson`, which returns the same structure as text.
+Returns the same text as JSON.
 
 ```php
-Revision::of(value: 2)->toJson(); # 2
+Utc::fromIso8601(value: '2026-02-17T10:30:00+00:00')->toJson(); # "2026-02-17T10:30:00.000000+00:00"
 ```
 
-After `filter` or `slice`, `EventRecords` keeps the keys, so it is written as an object. `discardingKeys` makes it a
-list again.
+### Ordinal
 
-An event is written with **every property, the private ones included**. Mark with `TinyBlocks\Mapper\Transient` what
-must stay out, such as a secret. An event with a single property is written as the value of that property, unless that
-value is an object with several fields, which keeps the name.
+The interface of an integer with an order. [AggregateVersion](#aggregateversion), [ModelVersion](#modelversion), and
+[Revision](#revision) implement it. Implement it in a type of your own, and use [OrdinalBehavior](#ordinalbehavior) to
+compare its values.
 
-**`json_encode` of a single `EventRecord` or `IntegrationEventRecord` does not follow this.** It writes every public
-property of the event, the ones marked with `Transient` included. Encode an `EventRecords`, or use the mapper.
+#### Ordinal::value
 
-#### JsonIdentityBehavior
-
-Writes an identity of yours in JSON: its value, or an object when it is compound. Without it, `json_encode` writes an
-object with only the public properties.
+Returns the integer that gives the order.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\BuildingBlocks\Entity\JsonIdentityBehavior;
-use TinyBlocks\BuildingBlocks\Entity\SingleIdentity;
-use TinyBlocks\BuildingBlocks\Entity\SingleIdentityBehavior;
-
-final readonly class CustomerId implements SingleIdentity, JsonSerializable
-{
-    use SingleIdentityBehavior;
-    use JsonIdentityBehavior;
-
-    public function __construct(private string $value)
-    {
-    }
-}
-
-json_encode(['customerId' => new CustomerId(value: 'cus-1')]); # {"customerId":"cus-1"}
-new CustomerId(value: 'cus-1')->toJson();                      # "cus-1"
+Revision::of(value: 2)->value(); # 2
 ```
 
-`TinyBlocks\Mapper\MappableBehavior` also has `toJson`. An identity that uses both traits says which one it keeps, with
-`insteadof`.
+### OrdinalBehavior
+
+The trait that compares two values of the same type that implements [Ordinal](#ordinal).
+
+#### OrdinalBehavior::isAfter
+
+Tells whether this value is greater than the other.
+
+```php
+AggregateVersion::of(value: 5)->isAfter(other: AggregateVersion::first()); # true
+```
+
+#### OrdinalBehavior::isBefore
+
+Tells whether this value is lower than the other.
+
+```php
+AggregateVersion::of(value: 5)->isBefore(other: AggregateVersion::first()); # false
+```
 
 ## FAQ
 
 ### 01. What is the difference between AggregateVersion and ModelVersion?
 
-`AggregateVersion` counts the events of one instance and serves to detect concurrent writes. `ModelVersion` is the
-version of the class, the same for all instances, and tells which shape a stored state has.
+[AggregateVersion](#aggregateversion) counts the events of one instance and serves to detect concurrent writes.
+[ModelVersion](#modelversion) is the version of the class, the same for all instances, and tells which shape a stored
+state has.
 
 ### 02. Should a domain event carry the aggregate identity, its type, or its version?
 
@@ -1069,6 +1511,21 @@ Write the translator even when both events have the same fields.
 ### 04. Do the events work with a PSR-14 dispatcher?
 
 Yes. PSR-14 accepts any object as an event, so pass `$record->event` to the dispatcher.
+
+### 05. How are these types written in JSON?
+
+`json_encode` and [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper), installed with this library, write the
+same structure. The `toJson` of each type returns it as text.
+
+| Type                                           | JSON                                                   |
+|------------------------------------------------|--------------------------------------------------------|
+| `EventType`                                    | Text.                                                  |
+| `Utc`                                          | ISO 8601 text, with microseconds.                      |
+| `Revision`, `ModelVersion`, `AggregateVersion` | Integer.                                               |
+| `EventRecords`                                 | A list with one object per record, the event included. |
+
+A single record is the exception, as [EventRecords::toJson](#eventrecordstojson) explains. For the identities, use
+[JsonIdentityBehavior](#jsonidentitybehavior).
 
 ## License
 
