@@ -6,8 +6,8 @@ namespace TinyBlocks\BuildingBlocks;
 
 use JsonSerializable;
 use TinyBlocks\BuildingBlocks\Exceptions\InvalidUtc;
-use TinyBlocks\BuildingBlocks\Internal\JsonBehavior;
 use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Instant;
 use TinyBlocks\Time\Precision;
